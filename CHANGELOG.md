@@ -9,6 +9,7 @@ All notable changes to twosystems are recorded here. The format follows
 ### Added
 
 - A `task` event type in the event log, marking where a task starts (`first_prompt`, `clear` or `new_task`), and an optional `task_id` on other records saying which task they belong to (decision 0008). It holds no prompt text. Valid and invalid examples and six shared edge cases cover it in both languages. Adapters released before this version treat a `task` record as a line they cannot read.
+- The task meter in the core (`summarizeTasks`, portable): per task, wall time, requests, input, output, cache read and cache write tokens, and the cost at Anthropic's published API prices, with the 5-minute or 1-hour cache write price. Requests before a session's first task record are reported apart; models not in the price table are counted, not guessed. A price table checked on 29 November 2026 (`PRICES`, `priceFor`, `requestCost`), including the Claude Haiku 5.5 tier above 100,000 prompt tokens. Tested on a recorded session against a hand count.
 
 ### Fixed
 

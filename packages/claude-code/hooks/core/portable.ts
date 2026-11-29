@@ -61,3 +61,15 @@ export { SIGNAL_TEXT, describe, freshStartMessage, stuckMessage, thousands } fro
 export { OBSERVATION_LIMITS, isEditTool, rememberIn, shorten, storable, toolCommand, toolFiles } from "./observations.js";
 export { type RecordSource, type RequestUsage, exactUsageRecord, userActionRecord } from "./records.js";
 export { formatReceipt, money } from "./receipttext.js";
+export {
+  type CacheWrite,
+  type ModelPrice,
+  PRICES,
+  PRICES_CHECKED,
+  type TaskOptions,
+  type TaskSummary,
+  type TokenCounts,
+  priceFor,
+  requestCost,
+  summarizeTasks,
+} from "./tasks.js";

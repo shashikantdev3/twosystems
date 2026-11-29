@@ -33,6 +33,8 @@ export {
   type MomentScore,
   type MomentTrigger,
   type Suggestion,
+  type TaskReason,
+  type TaskStart,
   type Thresholds,
   type TwoSystemsEvent,
   type Usage,
@@ -70,6 +72,18 @@ export { type Evaluation, type EvaluateInput, evaluate, sessionToken } from "./p
 export { type DecisionQuestion, LABEL_SUGGESTION, QUESTIONS, labelsOf, questionHash, sha256 } from "./questions.js";
 export { type Interval, type Receipt, RECEIPT_RULES, bootstrapSaving, buildReceipt, requestTokens } from "./receipt.js";
 export { REDACTED, redact } from "./redact.js";
+export {
+  type CacheWrite,
+  type ModelPrice,
+  PRICES,
+  PRICES_CHECKED,
+  type TaskOptions,
+  type TaskSummary,
+  type TokenCounts,
+  priceFor,
+  requestCost,
+  summarizeTasks,
+} from "./tasks.js";
 export {
   type FreshStartSignal,
   type Observation,
