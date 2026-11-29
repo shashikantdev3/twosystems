@@ -30,7 +30,8 @@
       "enum": [
         "usage",
         "decision",
-        "user_action"
+        "user_action",
+        "task"
       ]
     },
     "agent": {
@@ -54,6 +55,11 @@
       "$ref": "#/$defs/token",
       "description": "Version of the twosystems adapter that wrote the record."
     },
+    "task_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "The task this record belongs to: the id of that task's task record. Optional; a reader places a record without it in the latest task of its session at or before its time."
+    },
     "usage": {
       "$ref": "#/$defs/usage"
     },
@@ -62,6 +68,9 @@
     },
     "user_action": {
       "$ref": "#/$defs/user_action"
+    },
+    "task": {
+      "$ref": "#/$defs/task"
     }
   },
   "additionalProperties": false,
@@ -87,6 +96,9 @@
             "not": {}
           },
           "user_action": {
+            "not": {}
+          },
+          "task": {
             "not": {}
           }
         }
@@ -114,6 +126,9 @@
           "decision": true,
           "user_action": {
             "not": {}
+          },
+          "task": {
+            "not": {}
           }
         }
       }
@@ -140,7 +155,42 @@
           "decision": {
             "not": {}
           },
-          "user_action": true
+          "user_action": true,
+          "task": {
+            "not": {}
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "const": "task"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "task"
+        ],
+        "properties": {
+          "usage": {
+            "not": {}
+          },
+          "decision": {
+            "not": {}
+          },
+          "user_action": {
+            "not": {}
+          },
+          "task": true,
+          "task_id": {
+            "not": {}
+          }
         }
       }
     }
@@ -350,6 +400,24 @@
             "dismissed",
             "ignored"
           ]
+        }
+      }
+    },
+    "task": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reason"
+      ],
+      "description": "The start of a task: one piece of work the user asked for. Its record id is the task's id. The task runs until the next task record in the same session.",
+      "properties": {
+        "reason": {
+          "enum": [
+            "first_prompt",
+            "clear",
+            "new_task"
+          ],
+          "description": "first_prompt: the first prompt the adapter saw in this session. clear: the first prompt after /clear. new_task: a prompt the rules saw as a different task."
         }
       }
     }

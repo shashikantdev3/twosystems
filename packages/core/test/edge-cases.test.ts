@@ -17,7 +17,7 @@ interface EdgeCase {
 }
 
 // Update this number together with edge-cases.json, so a truncated file fails.
-const EXPECTED_CASES = 193;
+const EXPECTED_CASES = 199;
 
 const cases = JSON.parse(
   readFileSync(new URL("../../../../schemas/examples/edge-cases.json", import.meta.url), "utf8"),

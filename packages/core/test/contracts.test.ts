@@ -23,12 +23,12 @@ interface InvalidLock {
 test("every valid example event passes", () => {
   const result = validateEventsJsonl(read("events.example.jsonl"));
   assert.deepEqual(result.errors, []);
-  assert.equal(result.count, 6);
+  assert.equal(result.count, 8);
 });
 
 test("every invalid example event is rejected at the expected field", () => {
   const cases = JSON.parse(read("invalid-events.json")) as InvalidEvent[];
-  assert.equal(cases.length, 14);
+  assert.equal(cases.length, 20);
   for (const c of cases) {
     const result = validateEvent(c.record);
     assert.equal(result.ok, false, `accepted: ${c.why}`);

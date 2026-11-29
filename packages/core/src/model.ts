@@ -17,6 +17,7 @@ export type UserActionKind =
   | "continue"
   | "dismissed"
   | "ignored";
+export type TaskReason = "first_prompt" | "clear" | "new_task";
 
 export interface Engine {
   kind: EngineKind;
@@ -57,6 +58,11 @@ export interface UserAction {
   action: UserActionKind;
 }
 
+/** The start of a task. The task record's own id is the task's id. */
+export interface TaskStart {
+  reason: TaskReason;
+}
+
 interface EventBase {
   v: 1;
   id: string;
@@ -67,10 +73,16 @@ interface EventBase {
   adapter_version?: string;
 }
 
+/** The task a record belongs to: the id of that task's task record. */
+interface InTask {
+  task_id?: string;
+}
+
 export type TwoSystemsEvent =
-  | (EventBase & { type: "usage"; usage: Usage })
-  | (EventBase & { type: "decision"; decision: Decision })
-  | (EventBase & { type: "user_action"; user_action: UserAction });
+  | (EventBase & InTask & { type: "usage"; usage: Usage })
+  | (EventBase & InTask & { type: "decision"; decision: Decision })
+  | (EventBase & InTask & { type: "user_action"; user_action: UserAction })
+  | (EventBase & { type: "task"; task: TaskStart });
 
 export interface Thresholds {
   act: number;

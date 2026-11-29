@@ -4,13 +4,17 @@ Three files connect the parts of twosystems. Their JSON Schemas (draft 2020-12) 
 
 | Schema | File it describes | Written by | Read by |
 |---|---|---|---|
-| [`events.schema.json`](events.schema.json) | `~/.twosystems/events.jsonl`, one record per line: usage, decisions and the user's choices | Every adapter | Receipt, `twosystems-calibrate` |
+| [`events.schema.json`](events.schema.json) | `~/.twosystems/events.jsonl`, one record per line: usage, decisions, the user's choices and where tasks start | Every adapter | Receipt, `twosystems-calibrate` |
 | [`decisions-lock.schema.json`](decisions-lock.schema.json) | `decisions.lock`: calibrated thresholds per decision, with the engine and question they were fitted on | `twosystems-calibrate fit` | Every adapter |
 | [`moment.schema.json`](moment.schema.json) | `~/.twosystems/moments.jsonl`, one moment per line: the redacted summary a decision model would have read, engine scores and a person's label | `twosystems moments`, `twosystems-calibrate label` | `twosystems-calibrate` |
 
 ## Privacy by design
 
 `moments.jsonl` is the exception, on purpose: labelling needs to see what happened, so each moment keeps the redacted summary the decision model would read and a few redacted lines of what came next. It is built from the session transcripts already on the machine and stays there. The event log never stores prompts, code or file contents. A decision records only a hash of the state that was judged. Every string in a record is an enum, a short identifier without spaces, a short code, a hash or a timestamp, and unknown fields are rejected. That makes it hard for a prompt to slip into the log by accident; it cannot stop a deliberately broken adapter, which is why the adapters are tested too.
+
+## Tasks
+
+A `task` record marks where a task starts: one piece of work the user asked for (decision 0008). It holds only a reason: `first_prompt` (the first prompt the adapter saw in the session), `clear` (the first prompt after `/clear`) or `new_task` (a prompt the rules saw as a different task). Its own `id` is the task's id. Other records may carry `task_id` to say which task they belong to; a task record may not. A reader places each record in the task its `task_id` names, and a record without one in the latest task record of its session at or before its `ts`. Records in a session before its first task record belong to no task and are reported apart.
 
 ## Rules both languages apply
 
@@ -37,7 +41,7 @@ When the value comes from code rather than text (`validateEvent`, `validate_even
 - `events.example.jsonl`, `decisions.lock.example.json` and `moments.example.jsonl`: valid files.
 - `invalid-events.json`, `invalid-locks.json` and `invalid-moments.json`: invalid records, each with the reason and the field it must be rejected at; the moments also hold the exact error messages.
 - `threshold-cases.json`: probabilities and thresholds with the band each must give, so the Python fit and the TypeScript runtime agree on what a threshold does.
-- `edge-cases.json`: 193 raw-text cases with the expected verdict and the exact list of error messages, covering timestamps, UUIDs, numbers, Unicode, nesting, repeated keys, repeated items, line endings and size limits.
+- `edge-cases.json`: 199 raw-text cases with the expected verdict and the exact list of error messages, covering timestamps, UUIDs, numbers, Unicode, nesting, repeated keys, repeated items, line endings and size limits.
 
 Any difference between the two languages on these cases fails CI. The tests also check the number of cases, so a truncated file fails too.
 

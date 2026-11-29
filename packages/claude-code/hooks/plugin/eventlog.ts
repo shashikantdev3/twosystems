@@ -187,7 +187,7 @@ function groupBySession(events: readonly TwoSystemsEvent[]): Map<string, TwoSyst
   return groups;
 }
 
-const TYPES = new Set(["usage", "decision", "user_action"]);
+const TYPES = new Set(["usage", "decision", "user_action", "task"]);
 
 /**
  * A line read back as an event record, or null. This is a light check of the

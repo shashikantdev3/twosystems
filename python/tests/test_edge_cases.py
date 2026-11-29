@@ -20,7 +20,7 @@ CASES = json.loads(
 
 
 # Update this number together with edge-cases.json, so a truncated file fails.
-EXPECTED_CASES = 193
+EXPECTED_CASES = 199
 
 
 def test_all_shared_edge_cases_are_present() -> None:

@@ -6,6 +6,10 @@ All notable changes to twosystems are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- A `task` event type in the event log, marking where a task starts (`first_prompt`, `clear` or `new_task`), and an optional `task_id` on other records saying which task they belong to (decision 0008). It holds no prompt text. Valid and invalid examples and six shared edge cases cover it in both languages. Adapters released before this version treat a `task` record as a line they cannot read.
+
 ### Fixed
 
 - The Claude Code plugin passes `claude plugin validate --strict` with Claude Code 2.1.330 as well as 2.1.303: the tests give the band the newer `isCollapsed` prop and read request bodies given as base64, and the plugin has an icon.
