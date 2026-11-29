@@ -7,6 +7,13 @@ const OPTIONS = { options: { engine: "rules", holdout: 0 } };
 const FAILING = "FAIL src/cart.test.ts\nAssertionError: expected 2 to equal 3";
 const PRESENTATION = { isFullscreen: false, columns: 100 };
 
+/** A request body as text. Newer Claude Code versions may also give it as base64. */
+function bodyText(body: unknown): string {
+  if (typeof body === "string") return body;
+  if (body !== null && typeof body === "object" && "base64" in body) return atob(String(body.base64));
+  return "";
+}
+
 test("every main-loop request is recorded as exact usage in the session's own file", OPTIONS, async ($, on) => {
   const w = world(on);
   await start($);
@@ -109,7 +116,7 @@ test("an OpenRouter key from the environment chooses the decision model, sent th
   const w = world(on, { env: { OPENROUTER_API_KEY: "sk-or-test" } });
   const requests: Array<{ url: string; body: string; auth: string }> = [];
   on("http.fetch", ($, e) => {
-    requests.push({ url: e.url, body: e.init?.body ?? "", auth: e.init?.headers?.["Authorization"] ?? "" });
+    requests.push({ url: e.url, body: bodyText(e.init?.body), auth: e.init?.headers?.["Authorization"] ?? "" });
     return {
       value: {
         status: 200,

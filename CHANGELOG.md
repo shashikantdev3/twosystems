@@ -6,6 +6,10 @@ All notable changes to twosystems are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- The Claude Code plugin passes `claude plugin validate --strict` with Claude Code 2.1.330 as well as 2.1.303: the tests give the band the newer `isCollapsed` prop and read request bodies given as base64, and the plugin has an icon.
+
 ## [0.1.0-alpha.3] - 2026-10-20
 
 npm `twosystems` 0.1.0-alpha.3, PyPI `twosystems` 0.1.0a3 and the Claude Code plugin 0.1.0-alpha.3: the calibration kit.

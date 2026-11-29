@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="twosystems">
+  <rect width="64" height="64" rx="14" fill="#1f2a44"/>
+  <circle cx="24" cy="32" r="13" fill="none" stroke="#7fd1b9" stroke-width="5"/>
+  <circle cx="40" cy="32" r="13" fill="none" stroke="#f2c14e" stroke-width="5"/>
+</svg>

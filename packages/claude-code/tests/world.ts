@@ -238,6 +238,8 @@ export async function turn($: TurnHost, w: World, prompt: string): Promise<{ tex
 /** The props Claude Code gives the band above the prompt. */
 export const BAND_PROPS = {
   hasSurvey: false,
+  // Added to the band's props after Claude Code 2.1.303.
+  isCollapsed: false,
   isWorking: false,
   maxRows: 12,
   bodyColumns: 100,
