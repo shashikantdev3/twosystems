@@ -2,7 +2,7 @@
 
 twosystems is built in short sprints, each about one week at an evenings-and-weekends pace. Every sprint ends with a review against its exit checks before anything is merged or published. Sprint lengths are targets, not promises.
 
-**Current sprint:** 3 (the calibration kit). Sprints 0 to 2 are done: npm 0.1.0-alpha.2, PyPI 0.1.0a2 and the Claude Code plugin are out; Sprint 2's three days of daily use run alongside Sprint 3.
+**Current sprint:** the task meter and billed-cost benchmark (below, before Sprint 4). Sprints 0 to 3 are built: npm 0.1.0-alpha.3, PyPI 0.1.0a3 and the Claude Code plugin are out. Sprint 3's labelling and Sprint 2's daily use run in the background.
 
 The two long poles are labelling real sessions for calibration and collecting enough real usage for the verified receipt. Both start early and run in the background from Sprint 2 onwards.
 
@@ -56,6 +56,17 @@ The two long poles are labelling real sessions for calibration and collecting en
 **Exit checks:** fitted thresholds hold on held-out data; fitting is reproducible from the same inputs.
 
 **As built so far (20 October 2026):** the tools are done and tested; the labelling is the author's next step. Moments come from the TypeScript core, not from Python (decision 0007): `twosystems moments` replays saved Claude Code sessions at the plugin's own check points (before a tool call, after a turn, after an idle spell, and when it would hold a prompt) and keeps every moment where it would have asked the decision model, with the summary it would have sent; `--score` and `--rescore` ask the decision model. `twosystems-calibrate label`, `fit`, `check` and `report` work on that file, `moments.jsonl` (a new shared schema, written by both languages under one lock file). The fit picks one act threshold per decision by fixed-sequence testing with a one-sided Clopper-Pearson bound, and tests on a quarter of the sessions kept out by a hash of the session id. The Claude Code plugin now uses a fitted `decisions.lock` from the twosystems folder, and every adapter drops a lock fitted on another model version. The first checker review failed on one blocker (a score with an odd model version could drop labelled moments) and eleven other findings; all are fixed. Still to do: label about 300 moments, fit, ship the fitted thresholds as the new defaults.
+
+## Next: Task meter and billed-cost benchmark
+
+**Goal:** show what each task costs, and measure whether token-saving tools, twosystems included, really lower the bill (decision 0008).
+
+- Task meter: per-task wall time, input, output, cache read and cache write tokens, and cost, from the local event log; `twosystems tasks` and a line in the Claude Code plugin.
+- Benchmark harness: paired runs of real coding tasks with a tool off and on, at least 3 repeats each, one run at a time; provider-reported usage including cache reads and writes; pass rate next to cost.
+- A small baseline pilot to measure the cost per run before the full study.
+- Later in this track: tips after a task on how it could have used fewer tokens, each backed by evidence from the session and labelled as an estimate; then the full study and a write-up.
+
+**Exit checks:** the task meter matches a hand count on a recorded session; one task runs through the harness with the tool off and on and records the provider's usage; the pilot reports its cost per run and pass rate.
 
 ## Sprint 4: VS Code extension and Copilot hooks
 
