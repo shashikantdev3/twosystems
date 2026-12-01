@@ -32,12 +32,12 @@ def read(name: str) -> str:
 def test_every_valid_example_event_passes() -> None:
     result = validate_events_jsonl(read("events.example.jsonl"))
     assert result.errors == []
-    assert result.count == 8
+    assert result.count == 9
 
 
 def test_every_invalid_example_event_is_rejected_at_the_expected_field() -> None:
     cases = json.loads(read("invalid-events.json"))
-    assert len(cases) == 20
+    assert len(cases) == 21
     for case in cases:
         result = validate_event(case["record"])
         assert not result.ok, f"accepted: {case['why']}"
@@ -91,7 +91,7 @@ def test_version_comes_from_package_metadata() -> None:
 
 def test_cli_validates_the_examples(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["validate", "events", str(EXAMPLES / "events.example.jsonl")]) == 0
-    assert "OK: 8 events valid" in capsys.readouterr().out
+    assert "OK: 9 events valid" in capsys.readouterr().out
     assert main(["validate", "lock", str(EXAMPLES / "decisions.lock.example.json")]) == 0
 
 

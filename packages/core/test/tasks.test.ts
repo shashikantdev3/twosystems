@@ -198,6 +198,23 @@ test("durations and token counts read the way people say them", () => {
   assert.deepEqual([950, 1_234, 41_700, 1_650_489, 12_000_000].map(formatTokens), ["950", "1.23k", "41.7k", "1.65M", "12.0M"]);
 });
 
+test("subagent requests count in their task, with a breakdown by model", () => {
+  const t1 = task("s", 0);
+  const sub = usage("s", 3, { model: "claude-haiku-5-5", input: 50 });
+  if (sub.type === "usage") sub.usage.subagent = true;
+  const [a] = summarizeTasks([t1, usage("s", 1), sub, usage("s", 5)]);
+  assert.equal(a?.requests, 3);
+  assert.equal(a?.subagentRequests, 1);
+  assert.deepEqual(Object.keys(a?.byModel ?? {}).sort(), ["claude-haiku-5-5", "claude-opus-5-5"]);
+  const haiku = a?.byModel["claude-haiku-5-5"];
+  assert.equal(haiku?.requests, 1);
+  assert.equal(haiku?.subagentRequests, 1);
+  assert.deepEqual(haiku?.tokens, { input: 50, output: 100, cacheRead: 10_000, cacheWrite: 500 });
+  const opus = a?.byModel["claude-opus-5-5"];
+  assert.ok(Math.abs((haiku?.costUsd ?? 0) + (opus?.costUsd ?? 0) - (a?.costUsd ?? 0)) < 1e-12);
+  assert.match(taskLine(a!), /; 1 by subagents$/);
+});
+
 test("the task list says what each task cost and what the costs mean", () => {
   const all = summarizeTasks(parse(RECORDED));
   const text = formatTasks(all, "5m");

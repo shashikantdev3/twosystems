@@ -686,23 +686,27 @@ export const register: Register = (on, received) => {
     return verdict;
   }).catch(($, e, next) => next(e));
 
-  // Exact usage of every main-loop request, and the conversation's size.
+  // Exact usage of every request, subagents' included (marked, for the task
+  // meter), and the main conversation's size.
   on("turn.step", async function* ($, e, next) {
     const response = yield* next(e);
     try {
-      if (e.agentId === undefined && response.usage !== null) {
+      if (response.usage !== null) {
         const at = await $.clock.now();
         const usage = response.usage;
+        const subagent = e.agentId !== undefined;
         const event = exactUsageRecord({ ...source(), session: await sessionId($) }, at, {
           model: usage.model,
           inputTokens: usage.input_tokens,
           outputTokens: usage.output_tokens,
           cacheReadTokens: usage.cache_read_input_tokens ?? 0,
           cacheWriteTokens: usage.cache_creation_input_tokens ?? 0,
+          subagent,
         });
         inTask(event, at);
         write($, [event]);
         await showStatus($);
+        if (subagent) return response;
         const tokens = event.usage.context_tokens ?? 0;
         tracker.remember(undefined, {
           kind: "context",

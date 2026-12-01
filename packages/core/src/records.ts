@@ -43,6 +43,8 @@ export interface RequestUsage {
   cacheReadTokens?: number;
   cacheWriteTokens?: number;
   costUsd?: number;
+  /** True for a request a subagent made. */
+  subagent?: boolean;
 }
 
 /**
@@ -63,6 +65,7 @@ export function exactUsageRecord(source: RecordSource, at: number, request: Requ
   if (write !== undefined) usage.cache_write_tokens = write;
   if (input !== undefined || read !== undefined || write !== undefined) usage.context_tokens = (input ?? 0) + (read ?? 0) + (write ?? 0);
   if (request.costUsd !== undefined && Number.isFinite(request.costUsd) && request.costUsd >= 0) usage.cost_usd = request.costUsd;
+  if (request.subagent === true) usage.subagent = true;
   return { ...base(source, at), type: "usage", usage };
 }
 

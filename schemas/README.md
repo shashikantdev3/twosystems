@@ -41,7 +41,7 @@ When the value comes from code rather than text (`validateEvent`, `validate_even
 - `events.example.jsonl`, `decisions.lock.example.json` and `moments.example.jsonl`: valid files.
 - `invalid-events.json`, `invalid-locks.json` and `invalid-moments.json`: invalid records, each with the reason and the field it must be rejected at; the moments also hold the exact error messages.
 - `threshold-cases.json`: probabilities and thresholds with the band each must give, so the Python fit and the TypeScript runtime agree on what a threshold does.
-- `edge-cases.json`: 199 raw-text cases with the expected verdict and the exact list of error messages, covering timestamps, UUIDs, numbers, Unicode, nesting, repeated keys, repeated items, line endings and size limits.
+- `edge-cases.json`: 201 raw-text cases with the expected verdict and the exact list of error messages, covering timestamps, UUIDs, numbers, Unicode, nesting, repeated keys, repeated items, line endings and size limits.
 
 Any difference between the two languages on these cases fails CI. The tests also check the number of cases, so a truncated file fails too.
 

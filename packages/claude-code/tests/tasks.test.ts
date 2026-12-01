@@ -50,6 +50,26 @@ test("the status line shows the running task at API prices", OPTIONS, async ($, 
   expect(w.statuses.at(-1)).toBe("twosystems: task 0s, 41.7k tokens, $0.02 at API prices");
 });
 
+test("a subagent's request is recorded in the task, marked, with the model it ran on", OPTIONS, async ($, on) => {
+  const w = world(on);
+  await start($);
+  w.usage = { input: 1_500, cacheRead: 40_000 };
+  await turn($, w, "add a dark mode toggle to settings");
+  w.usage = { input: 100, cacheRead: 9_000, model: "claude-haiku-5-5" };
+  const stream = $.turn.step({ turnId: "sub-1", index: 0, model: "claude-haiku-5-5", messageCount: 2, agentId: "agent-3" } as never);
+  for await (const _ of stream) {
+    // Drain the stream.
+  }
+  await stream.result;
+  const [main, sub] = usage(w);
+  expect(main?.["usage"] !== undefined && (main["usage"] as Record<string, unknown>)["subagent"] === undefined).toBe(true);
+  const subUsage = sub?.["usage"] as Record<string, unknown> | undefined;
+  expect([subUsage?.["model"], subUsage?.["subagent"]]).toEqual(["claude-haiku-5-5", true]);
+  expect(sub?.["task_id"]).toBe(main?.["task_id"]);
+  // The task now holds 41,700 + 9,300 tokens; Claude Haiku 5.5 adds $0.0002 to Opus's $0.018.
+  expect(w.statuses.at(-1)).toBe("twosystems: task 5s, 51.0k tokens, $0.02 at API prices");
+});
+
 test("/twosystems lists this session's tasks and says what the costs mean", OPTIONS, async ($, on) => {
   const w = world(on);
   await start($);

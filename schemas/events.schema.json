@@ -290,6 +290,10 @@
           "type": "number",
           "minimum": 0,
           "maximum": 100
+        },
+        "subagent": {
+          "type": "boolean",
+          "description": "true for a request a subagent made, not the main conversation. Its context_tokens is the subagent's own context. The task meter counts it; the receipt's context and savings figures leave it out."
         }
       }
     },

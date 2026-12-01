@@ -36,6 +36,8 @@ export interface Usage {
   context_tokens?: number;
   cost_usd?: number;
   plan_percent_used?: number;
+  /** A request a subagent made, not the main conversation. */
+  subagent?: boolean;
 }
 
 export interface Decision {

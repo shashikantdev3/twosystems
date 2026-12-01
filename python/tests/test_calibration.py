@@ -578,7 +578,7 @@ def test_the_report_shows_moments_thresholds_and_events_and_escapes_text(tmp_pat
     example = (EXAMPLES / "events.example.jsonl").read_text("utf-8")
     (events_dir / "claude-code-s.jsonl").write_text(example + "not json\n", encoding="utf-8")
     events, skipped = read_events(tmp_path)
-    assert skipped == 1 and len(events) == 8
+    assert skipped == 1 and len(events) == 9
     html = build_report(moments, lock, events, skipped, generated="2026-10-20 10:00 UTC")
     assert "<script>" not in html
     assert "The fitted thresholds" in html

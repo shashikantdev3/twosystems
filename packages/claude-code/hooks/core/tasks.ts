@@ -129,6 +129,19 @@ export interface TaskSummary {
   costUsd: number;
   /** Requests whose model is not in the price table, left out of `costUsd`. */
   unpriced: number;
+  /** Requests subagents made; they are included in the totals above. */
+  subagentRequests: number;
+  /** The same totals per model (`unknown` when a request named none), main conversation and subagents together. */
+  byModel: Record<string, ModelShare>;
+}
+
+/** One model's part of a task. */
+export interface ModelShare {
+  requests: number;
+  subagentRequests: number;
+  tokens: TokenCounts;
+  costUsd: number;
+  unpriced: number;
 }
 
 export interface TaskOptions {
@@ -193,22 +206,43 @@ function summarize(
   usage: readonly UsageEvent[],
   cacheWrite: CacheWrite,
 ): TaskSummary {
-  const tokens: TokenCounts = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
-  let costUsd = 0;
-  let unpriced = 0;
+  const all = emptyShare();
+  const byModel: Record<string, ModelShare> = {};
   let end = start;
   for (const u of usage) {
     const c = counts(u.usage);
-    tokens.input += c.input;
-    tokens.output += c.output;
-    tokens.cacheRead += c.cacheRead;
-    tokens.cacheWrite += c.cacheWrite;
     const cost = requestCost(u.usage, cacheWrite);
-    if (cost === undefined) unpriced++;
-    else costUsd += cost;
+    const model = u.usage.model ?? "unknown";
+    for (const share of [all, (byModel[model] ??= emptyShare())]) {
+      share.requests += 1;
+      if (u.usage.subagent === true) share.subagentRequests += 1;
+      share.tokens.input += c.input;
+      share.tokens.output += c.output;
+      share.tokens.cacheRead += c.cacheRead;
+      share.tokens.cacheWrite += c.cacheWrite;
+      if (cost === undefined) share.unpriced += 1;
+      else share.costUsd += cost;
+    }
     if (time(u.ts) > time(end)) end = u.ts;
   }
-  return { session, taskId, reason, start, end, wallMs: Math.max(0, time(end) - time(start)), requests: usage.length, tokens, costUsd, unpriced };
+  return {
+    session,
+    taskId,
+    reason,
+    start,
+    end,
+    wallMs: Math.max(0, time(end) - time(start)),
+    requests: all.requests,
+    tokens: all.tokens,
+    costUsd: all.costUsd,
+    unpriced: all.unpriced,
+    subagentRequests: all.subagentRequests,
+    byModel,
+  };
+}
+
+function emptyShare(): ModelShare {
+  return { requests: 0, subagentRequests: 0, tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, costUsd: 0, unpriced: 0 };
 }
 
 function time(ts: string): number {
@@ -250,7 +284,8 @@ export function taskLine(t: TaskSummary): string {
   const share = total > 0 ? ` (${Math.round((t.tokens.cacheRead / total) * 100)}% cache reads)` : "";
   const cost = t.requests > t.unpriced ? `, ${money(t.costUsd)}` : "";
   const unpriced = t.unpriced > 0 ? `, ${t.unpriced} not priced` : "";
-  return `${formatDuration(t.wallMs)}, ${t.requests} ${t.requests === 1 ? "request" : "requests"}, ${formatTokens(total)} tokens${share}${cost}${unpriced}`;
+  const sub = t.subagentRequests > 0 ? `; ${t.subagentRequests} by subagents` : "";
+  return `${formatDuration(t.wallMs)}, ${t.requests} ${t.requests === 1 ? "request" : "requests"}, ${formatTokens(total)} tokens${share}${cost}${unpriced}${sub}`;
 }
 
 /** What the costs mean, said once wherever they are shown. */

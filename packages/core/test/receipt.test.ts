@@ -61,6 +61,21 @@ test("an empty log gives an empty receipt that asks for more data", () => {
   assert.deepEqual(r.verified, { status: "not_enough_data", shown: 0, heldOut: 0, needed: RECEIPT_RULES.minPerGroup });
 });
 
+test("subagent requests are left out of the context and savings figures", () => {
+  const d = decision("s1", 10, false);
+  const sub = usage("s1", 11.5, 9_000);
+  if (sub.type === "usage") sub.usage.subagent = true;
+  const events: TwoSystemsEvent[] = [
+    usage("s1", 9, 160_000),
+    d,
+    { v: 1, id: id(), ts: at(11), type: "user_action", agent: "claude-code", session: "s1", user_action: { decision_id: d.id, action: "clear" } },
+    sub,
+    usage("s1", 12, 20_000),
+  ];
+  assert.deepEqual(validateEvent(sub), { ok: true, errors: [] });
+  assert.equal(buildReceipt(events).estimatedTokensSaved, 160_000 - 20_000);
+});
+
 test("an accepted clear is estimated from the context that shrank, times the requests after it", () => {
   const d = decision("s1", 10, false);
   const events: TwoSystemsEvent[] = [

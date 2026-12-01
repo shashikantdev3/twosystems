@@ -20,7 +20,7 @@ export interface World {
   /** What the next tool call answers. */
   toolAnswer: { isError: boolean; text: string };
   /** What the next model request reports as its context: uncached input and cache reads, in tokens. */
-  usage: { input: number; cacheRead: number };
+  usage: { input: number; cacheRead: number; model?: string };
   /** The permission decision Claude Code itself would make for a tool. */
   permission: (tool: string) => { decision: "allow" | "ask" | "deny"; reason?: string };
   /** Every permission question that reached the bottom, with its tool_use_id. */
@@ -143,7 +143,7 @@ export function world(
       toolUses: [],
       stopReason: "end_turn" as const,
       usage: {
-        model: "claude-opus-5-5",
+        model: w.usage.model ?? "claude-opus-5-5",
         input_tokens: w.usage.input,
         output_tokens: 200,
         cache_read_input_tokens: w.usage.cacheRead,

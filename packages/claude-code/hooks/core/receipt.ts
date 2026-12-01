@@ -141,7 +141,9 @@ function groupBy(list: readonly UsageEvent[], key: (u: UsageEvent) => string): M
 export function buildReceipt(events: readonly TwoSystemsEvent[]): Receipt {
   const sorted = [...events].sort((a, b) => ms(a.ts) - ms(b.ts));
   const decisions = sorted.filter((e): e is DecisionEvent => e.type === "decision");
-  const usage = sorted.filter((e): e is UsageEvent => e.type === "usage");
+  // Subagent requests carry their own, smaller contexts; the context and savings
+  // figures follow the main conversation only. The task meter counts them.
+  const usage = sorted.filter((e): e is UsageEvent => e.type === "usage" && e.usage.subagent !== true);
   const usageBySession = groupBy(usage, (u) => `${u.agent}\n${u.session}`);
   const usageByAgent = groupBy(usage, (u) => u.agent);
   // Only measured usage counts towards the verified figure, never estimates.

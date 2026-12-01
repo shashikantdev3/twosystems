@@ -65,6 +65,7 @@ export { formatReceipt, money } from "./receipttext.js";
 export {
   type CacheWrite,
   type ModelPrice,
+  type ModelShare,
   PRICES,
   PRICES_CHECKED,
   type TaskOptions,
