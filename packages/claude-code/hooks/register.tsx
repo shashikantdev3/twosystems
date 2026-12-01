@@ -13,6 +13,10 @@
 // - Receipt: exact usage per request (compactions included), every decision
 //   and every choice go to ~/.twosystems/events.d/, a line under the next
 //   answer says what happened, and /twosystems shows the receipt.
+// - Task meter: a task starts at the first prompt, after /clear, or at a prompt
+//   on a new topic; every request is recorded with its task, the status line
+//   shows the running task's time, tokens and cost at API prices, and
+//   /twosystems lists the session's tasks.
 //
 // Any failure of twosystems itself leaves Claude Code as it would be without it.
 // Part of twosystems, created by Shashikant.
@@ -27,14 +31,24 @@ import {
   SIGNAL_RULES,
   type TwoSystemsEvent,
   asLock,
+  type CacheWrite,
   type UserActionKind,
   buildReceipt,
+  costNote,
   evaluate,
   exactUsageRecord,
+  formatDuration,
   formatReceipt,
+  formatTasks,
+  formatTokens,
   freshStartSignals,
+  isNewTopic,
   lockHash,
   money,
+  requestCost,
+  sessionToken,
+  summarizeTasks,
+  taskRecord,
   toolCommand,
   toolFiles,
   userActionRecord,
@@ -213,12 +227,44 @@ async function recordCompaction(
     cacheWriteTokens: usage.cache_creation_input_tokens ?? 0,
   });
   delete record.usage.context_tokens;
+  inTask(record, await $.clock.now());
   write($, [record]);
 }
 
+/** The cache lifetime Claude Code writes with: an hour on a Claude plan, five minutes with an API key. */
+function cacheWrite(): CacheWrite {
+  return settings.cacheTtlSeconds >= 3600 ? "1h" : "5m";
+}
+
+/** The status line: the running task, then what twosystems itself did. */
 async function showStatus($: Host): Promise<void> {
-  if (tracker.totals.checks === 0 || !(await hasPerson($))) return;
-  $.ui.status(`twosystems: ${tracker.totals.checks} ${tracker.totals.checks === 1 ? "check" : "checks"}, ${money(tracker.totals.costUsd)}`);
+  const task = tracker.task;
+  const parts: string[] = [];
+  if (task !== null && task.requests > 0) {
+    const cost = task.requests > task.unpriced ? `, ${money(task.costUsd)} at API prices` : "";
+    parts.push(`task ${formatDuration(task.lastAt - task.startedAt)}, ${formatTokens(task.tokens)} tokens${cost}`);
+  }
+  if (tracker.totals.checks > 0) parts.push(`${tracker.totals.checks} ${tracker.totals.checks === 1 ? "check" : "checks"}, ${money(tracker.totals.costUsd)}`);
+  if (parts.length === 0 || !(await hasPerson($))) return;
+  $.ui.status(`twosystems: ${parts.join(" · ")}`);
+}
+
+/** Start a task when a main-loop prompt opens one: the first, the first after /clear, or one on a new topic. */
+async function maybeStartTask($: Host, prompt: string, at: number): Promise<void> {
+  const reason = tracker.taskStartFor(isNewTopic(tracker.main.observations, prompt));
+  if (reason === null) return;
+  const record = taskRecord({ ...source(), session: await sessionId($) }, at, reason);
+  tracker.startTask(record.id, reason, at);
+  write($, [record]);
+}
+
+/** Put a usage record in the current task and count it there. */
+function inTask(event: TwoSystemsEvent & { type: "usage" }, at: number): void {
+  const task = tracker.task;
+  if (task === null) return;
+  event.task_id = task.id;
+  const u = event.usage;
+  tracker.countRequest(at, (u.input_tokens ?? 0) + (u.output_tokens ?? 0) + (u.cache_read_tokens ?? 0) + (u.cache_write_tokens ?? 0), requestCost(u, cacheWrite()));
 }
 
 /** Run one decision through the shared pipeline. The caller records it with `record`. */
@@ -560,6 +606,7 @@ export const register: Register = (on, received) => {
     const result = await next(e);
     try {
       const at = await $.clock.now();
+      if (e.agentId === undefined && e.text.trim() !== "") await maybeStartTask($, e.text, at);
       if (e.text.trim() !== "") tracker.remember(e.agentId, { kind: "prompt", at, text: e.text });
       if (e.agentId === undefined) {
         running = true;
@@ -653,7 +700,9 @@ export const register: Register = (on, received) => {
           cacheReadTokens: usage.cache_read_input_tokens ?? 0,
           cacheWriteTokens: usage.cache_creation_input_tokens ?? 0,
         });
+        inTask(event, at);
         write($, [event]);
+        await showStatus($);
         const tokens = event.usage.context_tokens ?? 0;
         tracker.remember(undefined, {
           kind: "context",
@@ -777,7 +826,7 @@ export const register: Register = (on, received) => {
         if (band?.heldPrompt) restoreHeldSoon($, band);
         const follow = tracker.takeFollowUp(await $.clock.now());
         if (e.reason === "clear") await tookFreshStart($, follow, "clear");
-        tracker.cleared();
+        tracker.cleared(e.reason);
       }
       // Questions still open when the conversation ends were not answered with Yes.
       for (const pending of tracker.takeAsksOf("every")) await settleAsk($, pending, "stop");
@@ -855,6 +904,9 @@ export const register: Register = (on, received) => {
     const { events, skipped, notes } = await log.readAll(hostFiles($), home);
     const receipt = buildReceipt(events.filter((event) => Date.parse(event.ts) >= now - days * 86_400_000));
     parts.push(formatReceipt(receipt, days));
+    const session = sessionToken(await sessionId($));
+    const tasks = summarizeTasks(events, { cacheWrite: cacheWrite() }).filter((t) => t.session === session);
+    parts.push(tasks.length === 0 ? `Task meter: no tasks in this session yet. ${costNote(cacheWrite())}` : `Task meter, this session: ${formatTasks(tasks, cacheWrite(), 10)}`);
     if (skipped > 0) parts.push(`Skipped ${skipped} unreadable line(s) in the event log.`);
     parts.push(...notes);
     return { text: parts.join("\n\n") };

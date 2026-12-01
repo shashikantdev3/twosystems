@@ -21,6 +21,7 @@ Many tools promise to cut tokens, but a tool's own counter is not your bill. In 
 1. **Stuck check.** When the agent keeps running the same failing command or meeting the same error, twosystems asks you before its next step: allow it to keep going, or deny it and give the agent a hint. Calibration lets you decide how rare a false alarm must be.
 2. **Fresh-start check.** When a new prompt looks unrelated to the work in the session, the conversation is large, or you come back after the cache has expired, it suggests clearing or compacting and lets you choose.
 3. **Honest receipt.** It reports its own cost, estimated savings, and a verified figure. The verified figure comes from a small random holdout: for about one moment in ten, twosystems stays silent on purpose, so results with and without it can be compared. Recovery cost (tokens spent rebuilding context after a fresh start) is planned for Sprint 5.
+4. **Task meter.** It shows how long each task took, how many tokens it used and what that would cost at API prices: in the Claude Code status line and `/twosystems`, and with `twosystems tasks`. A task starts at the first prompt, after `/clear`, or at a prompt on a new topic. On a Claude plan you pay the plan; the cost shows what the same work would cost through the API.
 
 ## Try the alpha
 
@@ -59,7 +60,7 @@ Thresholds can be calibrated on labelled moments from your own sessions, so that
 | Claude Code (this repository's marketplace) | Plugin with all three checks and receipts from exact token counts | Alpha (Sprint 2) |
 | VS Code Marketplace | Extension for GitHub Copilot users, plus a receipt view for Claude Code in VS Code | Planned for v1 |
 | Open VSX | The same extension for Cursor and Windsurf | Planned for v1 |
-| npm | The TypeScript core and the `twosystems` command (`hook`, `receipt`, `doctor`, `moments`) | Alpha |
+| npm | The TypeScript core and the `twosystems` command (`hook`, `receipt`, `tasks`, `doctor`, `moments`) | Alpha |
 | PyPI | Calibration and reporting tools, run as `twosystems-calibrate` (`validate`, `label`, `fit`, `check`, `report`) | Alpha |
 | Codex | Hooks support through the `twosystems` command | Alpha, untested with a live session |
 

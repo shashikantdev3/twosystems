@@ -3,8 +3,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { TwoSystemsEvent } from "../src/contracts.js";
-import { validateEventsJsonl } from "../src/contracts.js";
-import { PRICES, priceFor, requestCost, summarizeTasks } from "../src/tasks.js";
+import { validateEvent, validateEventsJsonl } from "../src/contracts.js";
+import { taskRecord } from "../src/records.js";
+import { isNewTopic } from "../src/signals.js";
+import { PRICES, formatDuration, formatTasks, formatTokens, priceFor, requestCost, summarizeTasks, taskLine } from "../src/tasks.js";
 
 // A real Claude Code session recorded by the plugin on 29 November 2026 (counts
 // only; ids and session replaced), with two task records added: the first
@@ -173,4 +175,36 @@ test("every price follows the published cache multipliers", () => {
     // Claude Fable 5 and Mythos 5 list $1 cache reads, 0.1x of their $10 input.
     assert.ok(close(price.cacheRead, price.input * (cheapReads[model] ?? 0.1)), `${model} cache read`);
   }
+});
+
+test("a task record from the shared builder fits the event schema", () => {
+  for (const reason of ["first_prompt", "clear", "new_task"] as const) {
+    const record = taskRecord({ agent: "claude-code", session: "s-1", adapterVersion: "0.1.0" }, Date.parse("2026-11-29T10:00:00Z"), reason);
+    assert.deepEqual(validateEvent(record).errors, []);
+    assert.deepEqual(record.task, { reason });
+  }
+});
+
+test("a prompt that shares almost no words with the recent ones is a new topic", () => {
+  const prompts = ["fix the login bug in the auth module", "the login form still fails in the auth flow"].map((text, i) => ({ kind: "prompt" as const, at: i, text }));
+  assert.equal(isNewTopic(prompts, "write marketing copy for the pricing page hero banner"), true);
+  assert.equal(isNewTopic(prompts, "the auth module login bug is back again today"), false);
+  assert.equal(isNewTopic([], "write marketing copy for the pricing page hero banner"), false);
+  assert.equal(isNewTopic(prompts, "thanks"), false);
+});
+
+test("durations and token counts read the way people say them", () => {
+  assert.deepEqual([0, 999, 45_000, 99_447, 3_600_000, 3_900_000].map(formatDuration), ["0s", "1s", "45s", "1m 39s", "1h 00m", "1h 05m"]);
+  assert.deepEqual([950, 1_234, 41_700, 1_650_489, 12_000_000].map(formatTokens), ["950", "1.23k", "41.7k", "1.65M", "12.0M"]);
+});
+
+test("the task list says what each task cost and what the costs mean", () => {
+  const all = summarizeTasks(parse(RECORDED));
+  const text = formatTasks(all, "5m");
+  assert.match(text, /^2 tasks \(UTC\):\n {2}2026-11-29 18:11 {2}first prompt +1m 39s, 7 requests, 1\.65M tokens \(98% cache reads\), \$0\.60\n/);
+  assert.match(text, /with 5-minute cache writes\. On a Claude plan you pay the plan, not these\.$/);
+  assert.match(formatTasks(all, "1h", 1), /^Last 1 of 2 tasks \(UTC\):\n.*new topic/);
+  assert.equal(formatTasks([], "1h"), "No tasks recorded yet.");
+  const unpriced = summarizeTasks([...parse(RECORDED).slice(0, 1), { ...usage("s-recorded", 0, { model: "gpt-x" }), ts: "2026-11-29T18:12:00.000Z" }]);
+  assert.match(taskLine(unpriced[0]!), /1 request, .* tokens \(\d+% cache reads\), 1 not priced$/);
 });

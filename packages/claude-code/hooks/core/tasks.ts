@@ -3,6 +3,7 @@
 // published API prices. Portable: no Node modules, so the Claude Code plugin
 // can run it too. Part of twosystems, created by Shashikant.
 import type { TaskReason, TwoSystemsEvent, Usage } from "./model.js";
+import { money } from "./receipttext.js";
 
 /** Prices in USD per million tokens. */
 export interface ModelPrice {
@@ -213,4 +214,55 @@ function summarize(
 function time(ts: string): number {
   const t = Date.parse(ts);
   return Number.isFinite(t) ? t : 0;
+}
+
+/** A duration as people read it: 45s, 3m 12s, 1h 05m. */
+export function formatDuration(ms: number): string {
+  const seconds = Math.max(0, Math.round(ms / 1000));
+  if (seconds < 60) return `${seconds}s`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m ${String(seconds % 60).padStart(2, "0")}s`;
+  return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, "0")}m`;
+}
+
+/** A token count, short: 950, 12.3k, 1.62M. */
+export function formatTokens(n: number): string {
+  if (n < 1_000) return String(Math.round(n));
+  if (n < 1_000_000) return `${(n / 1_000).toFixed(n < 10_000 ? 2 : 1)}k`;
+  return `${(n / 1_000_000).toFixed(n < 10_000_000 ? 2 : 1)}M`;
+}
+
+/** All tokens a task sent and received. */
+export function totalTokens(t: TokenCounts): number {
+  return t.input + t.output + t.cacheRead + t.cacheWrite;
+}
+
+const REASON_TEXT: Record<TaskSummary["reason"], string> = {
+  first_prompt: "first prompt",
+  clear: "after /clear",
+  new_task: "new topic",
+  before_first_task: "before tracking",
+};
+
+/** One task in a few words: "3m 12s, 7 requests, 1.65M tokens (98% cache reads), $0.60". */
+export function taskLine(t: TaskSummary): string {
+  const total = totalTokens(t.tokens);
+  const share = total > 0 ? ` (${Math.round((t.tokens.cacheRead / total) * 100)}% cache reads)` : "";
+  const cost = t.requests > t.unpriced ? `, ${money(t.costUsd)}` : "";
+  const unpriced = t.unpriced > 0 ? `, ${t.unpriced} not priced` : "";
+  return `${formatDuration(t.wallMs)}, ${t.requests} ${t.requests === 1 ? "request" : "requests"}, ${formatTokens(total)} tokens${share}${cost}${unpriced}`;
+}
+
+/** What the costs mean, said once wherever they are shown. */
+export function costNote(cacheWrite: CacheWrite): string {
+  return `Costs are at Anthropic API prices (checked ${PRICES_CHECKED}) with ${cacheWrite === "1h" ? "1-hour" : "5-minute"} cache writes. On a Claude plan you pay the plan, not these.`;
+}
+
+/** The task meter as text, oldest first, at most `limit` tasks (the newest). Times are UTC. */
+export function formatTasks(tasks: readonly TaskSummary[], cacheWrite: CacheWrite, limit = 20): string {
+  if (tasks.length === 0) return "No tasks recorded yet.";
+  const shown = [...tasks].sort((a, b) => time(a.start) - time(b.start)).slice(-limit);
+  const lines = shown.map((t) => `  ${t.start.slice(0, 16).replace("T", " ")}  ${REASON_TEXT[t.reason].padEnd(15)} ${taskLine(t)}`);
+  const head = shown.length < tasks.length ? `Last ${shown.length} of ${tasks.length} tasks (UTC):` : `${tasks.length} ${tasks.length === 1 ? "task" : "tasks"} (UTC):`;
+  return [head, ...lines, costNote(cacheWrite)].join("\n");
 }

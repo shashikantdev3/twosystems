@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtemp, readFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -107,4 +107,23 @@ test("hook processes running at the same time do not lose each other's notes", a
   const { loadNotes } = await import("../src/sessions.js");
   const notes = await loadNotes(join(home, "sessions"), "claude-code", "par");
   assert.equal(notes.toolCalls, 10);
+});
+
+test("tasks lists each task's time, tokens and cost, and checks its options", async () => {
+  const home = await mkdtemp(join(tmpdir(), "twosystems-cli-"));
+  await mkdir(join(home, "events.d"));
+  await copyFile(fileURLToPath(new URL("../../test/fixtures/tasks/recorded-session.jsonl", import.meta.url)), join(home, "events.d", "claude-code-s-recorded.jsonl"));
+  const text = await run(["tasks", "--cache", "5m"], "", { TWOSYSTEMS_HOME: home });
+  assert.equal(text.code, 0, text.err);
+  assert.match(text.out, /^2 tasks \(UTC\):/);
+  assert.match(text.out, /2026-11-29 18:11  first prompt +1m 39s, 7 requests, 1\.65M tokens \(98% cache reads\), \$0\.60/);
+  assert.match(text.out, /new topic +2m 05s, 7 requests/);
+  assert.match(text.out, /Costs are at Anthropic API prices .* with 5-minute cache writes/);
+  const json = await run(["tasks", "--json", "--session", "s-recorded"], "", { TWOSYSTEMS_HOME: home });
+  const parsed = JSON.parse(json.out) as { cacheWrite: string; tasks: Array<{ requests: number }> };
+  assert.equal(parsed.cacheWrite, "1h");
+  assert.deepEqual(parsed.tasks.map((t) => t.requests), [7, 7]);
+  assert.equal((await run(["tasks", "--session", "someone-else"], "", { TWOSYSTEMS_HOME: home })).out.trim(), "No tasks recorded yet.");
+  assert.equal((await run(["tasks", "--cache", "2h"], "", { TWOSYSTEMS_HOME: home })).code, 2);
+  assert.equal((await run(["tasks", "--days", "0"], "", { TWOSYSTEMS_HOME: home })).code, 2);
 });

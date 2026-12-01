@@ -13,6 +13,7 @@ Created and maintained by **[Shashikant](https://github.com/shashikantdev3)**. A
 - **Stuck check.** When the agent runs the same failing command or meets the same error again and again, twosystems asks you before its next step. Allow the step to keep going, or deny it and give the agent a hint.
 - **Fresh-start check.** When the conversation is large, the prompt cache has probably expired, or a new prompt looks like a different task, it shows a note suggesting `/clear` or `/compact` (or a new chat) before your next prompt.
 - **Receipt.** `twosystems receipt` reports what it did, its own cost, an estimate of tokens saved (labelled as one), and a verified saving from a random holdout once there is enough data.
+- **Task meter.** `twosystems tasks` lists each task's time, requests, tokens and cost at Anthropic API prices (`--days`, `--session`, `--all`, `--cache 5m|1h`, `--json`). Tasks are recorded by the Claude Code plugin; the hook command does not record them yet.
 
 It never acts on its own and never blocks your work because of its own failure: if the model is slow, a key is missing or you are offline, it stays silent and records the moment.
 

@@ -29,6 +29,7 @@ export {
   contentWords,
   errorFingerprint,
   freshStartSignals,
+  isNewTopic,
   normalizeCommand,
   promptOverlap,
   stuckSignals,
@@ -59,7 +60,7 @@ export {
 } from "./receipt.js";
 export { SIGNAL_TEXT, describe, freshStartMessage, stuckMessage, thousands } from "./messages.js";
 export { OBSERVATION_LIMITS, isEditTool, rememberIn, shorten, storable, toolCommand, toolFiles } from "./observations.js";
-export { type RecordSource, type RequestUsage, exactUsageRecord, userActionRecord } from "./records.js";
+export { type RecordSource, type RequestUsage, exactUsageRecord, taskRecord, userActionRecord } from "./records.js";
 export { formatReceipt, money } from "./receipttext.js";
 export {
   type CacheWrite,
@@ -71,5 +72,11 @@ export {
   type TokenCounts,
   priceFor,
   requestCost,
+  costNote,
+  formatDuration,
+  formatTasks,
+  formatTokens,
   summarizeTasks,
+  taskLine,
+  totalTokens,
 } from "./tasks.js";

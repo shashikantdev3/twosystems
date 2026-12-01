@@ -1,4 +1,4 @@
-// The twosystems command: hook, receipt, doctor, moments.
+// The twosystems command: hook, receipt, tasks, doctor, moments.
 // Part of twosystems, created by Shashikant. https://github.com/shashikantdev3/twosystems
 import { access, appendFile, constants, mkdir, stat, truncate } from "node:fs/promises";
 import { join } from "node:path";
@@ -30,6 +30,7 @@ import { formatReceipt, money } from "./receipttext.js";
 
 export { formatReceipt };
 import type { SignalName } from "./signals.js";
+import { type CacheWrite, formatTasks, summarizeTasks } from "./tasks.js";
 import { VERSION } from "./version.js";
 
 const AGENTS: readonly Agent[] = ["claude-code", "copilot", "codex", "cursor", "windsurf", "other"];
@@ -40,6 +41,8 @@ const HELP = `twosystems ${VERSION}: a cheap, honest watchman for AI coding agen
 Usage:
   twosystems hook --agent <name> [--event <name>]   Run as an agent hook: JSON in on stdin, JSON out on stdout.
   twosystems receipt [--days <n>] [--json]          What twosystems did, cost and saved.
+  twosystems tasks [--days <n>] [--session <id>] [--all] [--cache 5m|1h] [--json]
+                                                    Time, tokens and cost of each task.
   twosystems doctor [--live]                        Check the setup; --live asks the decision model once.
   twosystems moments [options]                      Find moments in saved Claude Code sessions for calibration.
   twosystems version
@@ -160,6 +163,34 @@ async function runReceipt(args: string[]): Promise<number> {
   const receipt = buildReceipt(events.filter((e) => Date.parse(e.ts) >= since));
   if (values.json) process.stdout.write(`${JSON.stringify(receipt, null, 2)}\n`);
   else process.stdout.write(`${formatReceipt(receipt, days)}\n`);
+  if (problems.length > 0) process.stderr.write(`Skipped ${problems.length} unreadable line(s) in the event log under ${config.home}.\n`);
+  return 0;
+}
+
+async function runTasks(args: string[]): Promise<number> {
+  const { values } = parseArgs({
+    args,
+    options: { days: { type: "string" }, session: { type: "string" }, all: { type: "boolean" }, cache: { type: "string" }, json: { type: "boolean" } },
+  });
+  const config = readConfig();
+  const days = values.days === undefined ? undefined : Number(values.days);
+  if (days !== undefined && (!Number.isFinite(days) || days <= 0)) {
+    process.stderr.write("--days must be a positive number\n");
+    return 2;
+  }
+  if (values.cache !== undefined && values.cache !== "5m" && values.cache !== "1h") {
+    process.stderr.write("--cache must be 5m or 1h\n");
+    return 2;
+  }
+  // Claude Code on a Claude plan writes the cache for an hour; with an API key, for five minutes.
+  const cacheWrite: CacheWrite = (values.cache as CacheWrite | undefined) ?? (cacheTtlFor(config, "claude-code") >= 3600 ? "1h" : "5m");
+  const { events, problems } = await readEventLog(config);
+  const since = days === undefined ? -Infinity : Date.now() - days * 86_400_000;
+  const tasks = summarizeTasks(events, { cacheWrite }).filter(
+    (t) => Date.parse(t.end) >= since && (values.session === undefined || t.session === values.session),
+  );
+  if (values.json) process.stdout.write(`${JSON.stringify({ cacheWrite, tasks }, null, 2)}\n`);
+  else process.stdout.write(`${formatTasks(tasks, cacheWrite, values.all ? Number.POSITIVE_INFINITY : 20)}\n`);
   if (problems.length > 0) process.stderr.write(`Skipped ${problems.length} unreadable line(s) in the event log under ${config.home}.\n`);
   return 0;
 }
@@ -384,6 +415,8 @@ export async function main(argv: string[]): Promise<number> {
       return runHook(rest);
     case "receipt":
       return runReceipt(rest);
+    case "tasks":
+      return runTasks(rest);
     case "doctor":
       return runDoctor(rest);
     case "moments":

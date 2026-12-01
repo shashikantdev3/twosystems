@@ -174,9 +174,17 @@ export function freshStartSignals(input: FreshStartInput): FreshStartSignal[] {
   const last = observations.at(-1);
   if (last !== undefined && now - last.at >= cacheTtlSeconds * 1000) signals.push("cache_expired");
 
-  const earlier = observations.filter((o) => o.kind === "prompt").map((o) => (o.kind === "prompt" ? o.text : ""));
-  if (earlier.length > 0 && contentWords(prompt).size >= SIGNAL_RULES.minPromptWords) {
-    if (promptOverlap(prompt, earlier.slice(-5)) < SIGNAL_RULES.lowOverlap) signals.push("new_prompt_low_overlap");
-  }
+  if (isNewTopic(observations, prompt)) signals.push("new_prompt_low_overlap");
   return signals;
+}
+
+/**
+ * True when a prompt shares almost no words with the last five prompts: the
+ * rule behind `new_prompt_low_overlap`, without the size limit the fresh-start
+ * check adds. The task meter uses it to start a new task.
+ */
+export function isNewTopic(observations: readonly Observation[], prompt: string): boolean {
+  const earlier = observations.filter((o) => o.kind === "prompt").map((o) => (o.kind === "prompt" ? o.text : ""));
+  if (earlier.length === 0 || contentWords(prompt).size < SIGNAL_RULES.minPromptWords) return false;
+  return promptOverlap(prompt, earlier.slice(-5)) < SIGNAL_RULES.lowOverlap;
 }

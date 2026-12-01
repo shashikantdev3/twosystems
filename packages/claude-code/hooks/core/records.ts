@@ -3,7 +3,7 @@
 // fit events.schema.json; tests check them against the schema.
 // Part of twosystems, created by Shashikant.
 import { isToken, newId, timestamp } from "./ids.js";
-import type { Agent, TwoSystemsEvent, Usage, UserActionKind } from "./model.js";
+import type { Agent, TaskReason, TwoSystemsEvent, Usage, UserActionKind } from "./model.js";
 import { sessionToken } from "./pipeline.js";
 
 /** Who is writing: the agent, its session, and the adapter's version. */
@@ -74,4 +74,9 @@ export function userActionRecord(
   action: UserActionKind,
 ): TwoSystemsEvent & { type: "user_action" } {
   return { ...base(source, at), type: "user_action", user_action: { decision_id: decisionId, action } };
+}
+
+/** The start of a task (decision 0008). Its id is the task's id, for `task_id` on later records. */
+export function taskRecord(source: RecordSource, at: number, reason: TaskReason): TwoSystemsEvent & { type: "task" } {
+  return { ...base(source, at), type: "task", task: { reason } };
 }

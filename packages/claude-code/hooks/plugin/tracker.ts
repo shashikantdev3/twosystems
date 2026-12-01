@@ -3,7 +3,7 @@
 // check ran, questions waiting for an answer, and this session's totals.
 // It lives in the module, so a reload of the plugin starts it afresh.
 // Part of twosystems, created by Shashikant.
-import { type Observation, type TwoSystemsEvent, type UserActionKind, rememberIn } from "../core/portable.js";
+import { type Observation, type TaskReason, type TwoSystemsEvent, type UserActionKind, rememberIn } from "../core/portable.js";
 
 /** Tool calls between two model checks for stuck in one loop, as in the hook command. */
 export const STUCK_CHECK_EVERY = 5;
@@ -65,6 +65,19 @@ export interface Activity {
   shown: number;
 }
 
+/** The task running in the main conversation, for the task meter (decision 0008). */
+export interface CurrentTask {
+  id: string;
+  reason: TaskReason;
+  startedAt: number;
+  lastAt: number;
+  requests: number;
+  tokens: number;
+  costUsd: number;
+  /** Requests whose model has no price, left out of costUsd. */
+  unpriced: number;
+}
+
 const MAIN = "main";
 const none = (): Activity => ({ checks: 0, costUsd: 0, asked: 0, shown: 0 });
 
@@ -82,6 +95,34 @@ export class Tracker {
   totals: Activity = none();
   /** What happened since the last receipt line, shown under the next answer. */
   sinceLine: Activity = none();
+  /** The task in progress, or null before the first prompt and after /clear. */
+  task: CurrentTask | null = null;
+  /** Why the next task starts when there is none: the session's first prompt, or the first after /clear. */
+  nextTaskReason: "first_prompt" | "clear" = "first_prompt";
+
+  /**
+   * Why a main-loop prompt starts a task, or null when it continues the
+   * current one. `newTopic` is the rules' verdict on the prompt.
+   */
+  taskStartFor(newTopic: boolean): TaskReason | null {
+    if (this.task === null) return this.nextTaskReason;
+    return newTopic ? "new_task" : null;
+  }
+
+  startTask(id: string, reason: TaskReason, at: number): void {
+    this.task = { id, reason, startedAt: at, lastAt: at, requests: 0, tokens: 0, costUsd: 0, unpriced: 0 };
+  }
+
+  /** Count one main-loop request in the current task. */
+  countRequest(at: number, tokens: number, costUsd: number | undefined): void {
+    const task = this.task;
+    if (task === null) return;
+    task.requests += 1;
+    task.tokens += tokens;
+    if (costUsd === undefined) task.unpriced += 1;
+    else task.costUsd += costUsd;
+    if (at > task.lastAt) task.lastAt = at;
+  }
 
   loop(agentId: string | undefined): Loop {
     const key = agentId ?? MAIN;
@@ -178,10 +219,12 @@ export class Tracker {
     return follow;
   }
 
-  /** The main conversation was cleared: forget it, keep the session's totals. */
-  cleared(): void {
+  /** The main conversation was cleared: forget it, keep the session's totals. The next prompt starts a task. */
+  cleared(reason: "clear" | "resume" = "clear"): void {
     this.loops.delete(MAIN);
     this.lastFreshStartTokens = 0;
+    this.task = null;
+    this.nextTaskReason = reason === "clear" ? "clear" : "first_prompt";
   }
 
   /** The main conversation was compacted: its old size no longer applies. */

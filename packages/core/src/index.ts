@@ -82,7 +82,13 @@ export {
   type TokenCounts,
   priceFor,
   requestCost,
+  costNote,
+  formatDuration,
+  formatTasks,
+  formatTokens,
   summarizeTasks,
+  taskLine,
+  totalTokens,
 } from "./tasks.js";
 export {
   type FreshStartSignal,
@@ -92,6 +98,7 @@ export {
   type StuckSignal,
   errorFingerprint,
   freshStartSignals,
+  isNewTopic,
   promptOverlap,
   stuckSignals,
 } from "./signals.js";
