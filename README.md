@@ -82,6 +82,7 @@ packages/core/         TypeScript core: signals, decision engines, receipt maths
 packages/claude-code/  Claude Code plugin (a mod; installs from .claude-plugin/marketplace.json)
 packages/vscode/       VS Code extension (VS Code Marketplace and Open VSX)
 python/                Python package: labelling, calibration, drift checks, reports (PyPI, twosystems-calibrate)
+bench/                 Paired billed-cost benchmark harness (decision 0008; not published)
 schemas/               Shared file formats: the event log, decisions.lock and moments.jsonl
 docs/                  Architecture, decision records and roadmap
 ```
