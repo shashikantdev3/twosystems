@@ -37,7 +37,8 @@ The agent edits files and runs commands in each run's copy, on this machine. Giv
   "name": "supervisor-pilot",
   "model": "claude-opus-5-5",
   "agent": ["claude", "-p", "{prompt}", "--output-format", "json", "--model", "{model}",
-            "--permission-mode", "acceptEdits", "--allowedTools", "Bash,Read,Edit,Write,Grep,Glob"],
+            "--permission-mode", "acceptEdits",
+            "--allowedTools", "Agent,Bash,Read,Edit,Write,Grep,Glob,WebSearch,WebFetch"],
   "repeats": 1,
   "seed": 20261201,
   "arms": [
@@ -58,6 +59,8 @@ The agent edits files and runs commands in each run's copy, on this machine. Giv
 ```
 
 - `agent` placeholders: `{prompt}` (required), `{model}`, `{workdir}`. Each arm's `args` are added after it.
+- Give both arms the same tool list, so the only difference between them is the tool under test. In `claude -p` a tool that needs permission and is not on `--allowedTools` is refused, so a tool that works through subagents or the web needs `Agent`, `WebSearch` and `WebFetch` there, in both arms.
+- In a pilot, check that `per_model` in each run lists every model the tool should use (for a tool that delegates to Claude Haiku, a Haiku entry). If it does not, the run's cost misses that work.
 - `repo` is a git URL or a path relative to the spec. `commit` should be a full hash.
 - `hidden_tests` is a folder copied into the run's copy after the agent finishes; `hidden_test` runs then.
 - The agent needs its own sign-in in each arm's config folder, or `ANTHROPIC_API_KEY` in the environment.
