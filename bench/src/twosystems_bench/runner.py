@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import stat
 import subprocess
 import time
 from dataclasses import asdict
@@ -43,11 +44,46 @@ def mirror(task: Task, cache: Path) -> Path:
     return target
 
 
+def remove_tree(path: Path) -> None:
+    """Delete a folder this harness made, read-only git files included (Windows)."""
+
+    def unlock(func, target, _info) -> None:
+        os.chmod(target, stat.S_IWRITE)
+        func(target)
+
+    if path.exists():
+        shutil.rmtree(path, onerror=unlock)
+
+
 def fresh_copy(task: Task, cache: Path, workdir: Path) -> None:
-    if workdir.exists():
-        shutil.rmtree(workdir)
+    """A clean copy at the task's commit, with its bug planted and its history replaced if asked."""
+    remove_tree(workdir)
     _git(["clone", "--quiet", "--no-hardlinks", str(mirror(task, cache)), str(workdir)])
     _git(["checkout", "--quiet", "--detach", task.commit], cwd=workdir)
+    if task.break_patch is not None:
+        _git(["apply", "--whitespace=nowarn", str(task.break_patch)], cwd=workdir)
+    if task.fresh_history:
+        remove_tree(workdir / ".git")
+        _git(["init", "--quiet"], cwd=workdir)
+        _git(["add", "--all"], cwd=workdir)
+        _git(
+            [
+                "-c",
+                "user.name=bench",
+                "-c",
+                "user.email=bench@example.invalid",
+                "commit",
+                "--quiet",
+                "-m",
+                "Snapshot",
+            ],
+            cwd=workdir,
+        )
+
+
+def claude_command() -> str:
+    """The Claude Code command to use for `{claude}`: BENCH_CLAUDE, else `claude` on PATH."""
+    return os.environ.get("BENCH_CLAUDE", "claude")
 
 
 def _fill(words: list[str], values: dict[str, str]) -> list[str]:
@@ -119,7 +155,8 @@ def setup_arm(arm: Arm, config: Path, env: dict[str, str], log: Path) -> None:
         return
     config.mkdir(parents=True, exist_ok=True)
     with log.open("a", encoding="utf-8") as out:
-        for command in arm.setup:
+        for words in arm.setup:
+            command = _fill(words, {"claude": claude_command()})
             done = subprocess.run(command, env=env, capture_output=True, text=True, timeout=600)
             out.write(f"$ {' '.join(command)}\n{done.stdout}{done.stderr}\n")
             if done.returncode != 0:
@@ -145,7 +182,13 @@ def run_one(spec: Spec, planned: PlannedRun, out: Path, keep_workdir: bool = Fal
     fresh_copy(task, out / "cache", workdir)
 
     prompt = f"{arm.prompt_prefix}{task.prompt}"
-    command = _fill(spec.agent, {"prompt": prompt, "model": spec.model, "workdir": str(workdir)})
+    values = {
+        "prompt": prompt,
+        "model": spec.model,
+        "workdir": str(workdir),
+        "claude": claude_command(),
+    }
+    command = _fill(spec.agent, values)
     command += arm.args
     started = datetime.now(timezone.utc).isoformat(timespec="seconds")
     clock = time.monotonic()
@@ -189,7 +232,7 @@ def run_one(spec: Spec, planned: PlannedRun, out: Path, keep_workdir: bool = Fal
         "model": spec.model,
     }
     if not keep_workdir:
-        shutil.rmtree(workdir, ignore_errors=True)
+        remove_tree(workdir)
     return result
 
 

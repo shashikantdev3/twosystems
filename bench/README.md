@@ -62,8 +62,14 @@ The agent edits files and runs commands in each run's copy, on this machine. Giv
 - Give both arms the same tool list, so the only difference between them is the tool under test. In `claude -p` a tool that needs permission and is not on `--allowedTools` is refused, so a tool that works through subagents or the web needs `Agent`, `WebSearch` and `WebFetch` there, in both arms.
 - In a pilot, check that `per_model` in each run lists every model the tool should use (for a tool that delegates to Claude Haiku, a Haiku entry). If it does not, the run's cost misses that work.
 - `repo` is a git URL or a path relative to the spec. `commit` should be a full hash.
+- `break_patch` (optional) is a patch applied after checkout, for a task made by planting a bug; `fresh_history: true` replaces the copy's git history with one commit, so `git log` cannot give the fix away.
+- `{claude}` in the agent command or an arm's `setup` becomes `BENCH_CLAUDE` when set, else `claude`. On a machine where only the Claude Desktop app's own copy exists, set `BENCH_CLAUDE` to its full path.
 - `hidden_tests` is a folder copied into the run's copy after the agent finishes; `hidden_test` runs then.
 - The agent needs its own sign-in in each arm's config folder, or `ANTHROPIC_API_KEY` in the environment.
+
+## Studies
+
+A study's tasks and hidden tests are kept out of this repository until its runs are done: an agent that can read the web could otherwise find them. Each study ships with a check that every hidden test fails on the task as given and passes after a known good fix.
 
 ## Not yet
 

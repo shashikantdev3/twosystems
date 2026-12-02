@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from twosystems_bench.cli import main
-from twosystems_bench.runner import read_results, run_study
+from twosystems_bench.runner import _fill, claude_command, fresh_copy, read_results, run_study
 from twosystems_bench.spec import SpecError, load_spec, plan_runs
 from twosystems_bench.stats import ArmTotals, build_report, decide, format_report
 
@@ -90,6 +90,47 @@ def write_spec(tmp: Path, **overrides) -> Path:
     path = tmp / "study.json"
     path.write_text(json.dumps(spec), encoding="utf-8")
     return path
+
+
+def test_a_planted_bug_is_applied_and_the_history_cannot_give_it_away(tmp_path: Path) -> None:
+    path = write_spec(tmp_path)
+    patch = tmp_path / "break.patch"
+    patch.write_text(
+        "diff --git a/check.py b/check.py\n--- a/check.py\n+++ b/check.py\n@@ -1,2 +1,2 @@\n"
+        " import calc\n-assert calc.add(2, 3) == 5\n+assert calc.add(2, 3) == 6\n",
+        encoding="utf-8",
+    )
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    raw["tasks"][0].update({"break_patch": "break.patch", "fresh_history": True})
+    path.write_text(json.dumps(raw), encoding="utf-8")
+    task = load_spec(path).tasks[0]
+    work = tmp_path / "copy"
+    fresh_copy(task, tmp_path / "cache", work)
+    assert "== 6" in (work / "check.py").read_text(encoding="utf-8")
+    log = subprocess.run(["git", "log", "--oneline"], cwd=work, capture_output=True, text=True)
+    assert log.stdout.strip().endswith("Snapshot") and len(log.stdout.strip().splitlines()) == 1
+    status = subprocess.run(["git", "status", "--short"], cwd=work, capture_output=True, text=True)
+    assert status.stdout == ""
+
+
+def test_a_missing_break_patch_is_named(tmp_path: Path) -> None:
+    path = write_spec(tmp_path)
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    raw["tasks"][0]["break_patch"] = "nowhere.patch"
+    path.write_text(json.dumps(raw), encoding="utf-8")
+    with pytest.raises(SpecError, match="break_patch must name a patch file"):
+        load_spec(path)
+
+
+def test_claude_comes_from_bench_claude_when_set(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("BENCH_CLAUDE", raising=False)
+    assert claude_command() == "claude"
+    monkeypatch.setenv("BENCH_CLAUDE", r"C:\Apps\claude.exe")
+    assert _fill(["{claude}", "-p", "{prompt}"], {"claude": claude_command(), "prompt": "hi"}) == [
+        r"C:\Apps\claude.exe",
+        "-p",
+        "hi",
+    ]
 
 
 def test_a_study_runs_each_pair_once_in_a_fixed_random_order(tmp_path: Path) -> None:

@@ -29,6 +29,10 @@ class Task:
     hidden_tests: Path | None = None
     hidden_test: list[str] | None = None
     timeout_s: int = 1800
+    # A patch applied after checkout, for a task made by planting a bug.
+    break_patch: Path | None = None
+    # Replace the copy's git history with one commit, so the history cannot give the fix away.
+    fresh_history: bool = False
 
 
 @dataclass(frozen=True)
@@ -106,6 +110,9 @@ def load_spec(path: Path) -> Spec:
         for key in ("commit", "prompt"):
             if not isinstance(t.get(key), str) or not t[key]:
                 raise SpecError(f"{where}.{key} must be a non-empty string")
+        patch = t.get("break_patch")
+        if patch is not None and (not isinstance(patch, str) or not (folder / patch).is_file()):
+            raise SpecError(f"{where}.break_patch must name a patch file beside the spec")
         tasks.append(
             Task(
                 id=_name(t.get("id"), f"{where}.id"),
@@ -116,6 +123,8 @@ def load_spec(path: Path) -> Spec:
                 hidden_tests=(folder / hidden).resolve() if isinstance(hidden, str) else None,
                 hidden_test=_words(hidden_test, f"{where}.hidden_test") if hidden_test else None,
                 timeout_s=int(t.get("timeout_s", 1800)),
+                break_patch=(folder / patch).resolve() if isinstance(patch, str) else None,
+                fresh_history=bool(t.get("fresh_history", False)),
             )
         )
     if not tasks:
