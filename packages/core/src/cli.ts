@@ -79,7 +79,7 @@ Usage:
                     A remote engine receives each moment's short redacted summary.
   --rescore         Ask it again about every moment, to check for drift with twosystems-calibrate check.
   --labelled-only   With --score or --rescore: only moments that have a label.
-  --cache-ttl <s>   Prompt cache lifetime for the cache-expired signal and the idle check
+  --cache-ttl <s>   Prompt cache lifetime for the cache-expired signal
                     (default: as for the hook command).
   --window <tokens> Context window to assume (default: 1000000 for a session with a request over
                     200000 tokens, else 200000).

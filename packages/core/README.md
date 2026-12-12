@@ -4,14 +4,14 @@
 
 Created and maintained by **[Shashikant](https://github.com/shashikantdev3)**. Apache License 2.0.
 
-> **Alpha (0.1.0-alpha.3).** The engine, the `twosystems` command and the hook adapters are built and tested against recorded hook payloads. They have not yet been used for long in real sessions, and the thresholds are cautious defaults, not fitted on data. Expect changes. Feedback and issues are welcome: https://github.com/shashikantdev3/twosystems/issues
+> **Alpha (0.1.0-alpha.4).** The engine, the `twosystems` command and the hook adapters are built and tested against recorded hook payloads. They have not yet been used for long in real sessions, and the thresholds are cautious defaults, not fitted on data. Expect changes. Feedback and issues are welcome: https://github.com/shashikantdev3/twosystems/issues
 >
 > **Using Claude Code?** The [twosystems plugin](https://github.com/shashikantdev3/twosystems/tree/main/packages/claude-code) is the better choice there: it runs inside Claude Code, needs no Node.js, and reads exact token counts.
 
 ## What it does
 
 - **Stuck check.** When the agent runs the same failing command or meets the same error again and again, twosystems asks you before its next step. Allow the step to keep going, or deny it and give the agent a hint.
-- **Fresh-start check.** When the conversation is large, the prompt cache has probably expired, or a new prompt looks like a different task, it shows a note suggesting `/clear` or `/compact` (or a new chat) before your next prompt.
+- **Fresh-start check.** When a new prompt looks like a different task, it shows a note suggesting `/clear` or `/compact` (or a new chat). It starts at 20,000 tokens of conversation, system prompt and tools included. With rules only, a large conversation or a long break is not enough by itself; a decision model also judges those when you send a prompt.
 - **Receipt.** `twosystems receipt` reports what it did, its own cost, an estimate of tokens saved (labelled as one), and a verified saving from a random holdout once there is enough data.
 - **Task meter.** `twosystems tasks` lists each task's time, requests, tokens and cost at Anthropic API prices (`--days`, `--session`, `--all`, `--cache 5m|1h`, `--json`). Tasks are recorded by the Claude Code plugin; the hook command does not record them yet.
 
@@ -50,7 +50,7 @@ Other settings: `TWOSYSTEMS_HOLDOUT` (default 0.1), `TWOSYSTEMS_TIMEOUT_MS` (def
 
 ## Calibrate on your own sessions
 
-`twosystems moments` reads your saved Claude Code sessions (`~/.claude/projects`, or `--from` a folder or file) and replays each one the way the Claude Code plugin watches a live session (before a tool call, after a turn, after an idle spell, and when it would hold a typed prompt). Wherever it would have asked its decision model, it keeps a moment in `~/.twosystems/moments.jsonl`: the redacted summary the model would have read, a few redacted lines of what happened next, and a free score from the rules engine. Running it again adds new moments and keeps labels already given, even while `twosystems-calibrate label` is running. `--days <n>` reads only recent sessions; `--window <tokens>` sets the context window when the one the session ran with is not the one inferred (1M tokens when a request went over 200,000, else 200,000).
+`twosystems moments` reads your saved Claude Code sessions (`~/.claude/projects`, or `--from` a folder or file) and replays each one the way the Claude Code plugin watches a live session (before a tool call, after a turn, and when it would hold a typed prompt). Wherever it would have asked its decision model, it keeps a moment in `~/.twosystems/moments.jsonl`: the redacted summary the model would have read, a few redacted lines of what happened next, and a free score from the rules engine. Running it again adds new moments and keeps labels already given, even while `twosystems-calibrate label` is running. `--days <n>` reads only recent sessions; `--window <tokens>` sets the context window when the one the session ran with is not the one inferred (1M tokens when a request went over 200,000, else 200,000).
 
 ```bash
 twosystems moments                 # find moments

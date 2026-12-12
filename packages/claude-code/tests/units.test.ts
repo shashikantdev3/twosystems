@@ -39,8 +39,8 @@ test("a larger false-alarm budget lowers the thresholds and changes the lock has
   const high = thresholdsFor(engine, "high");
   expect(low.hash).toBe(builtInLock(engine.info).hash);
   expect(high.hash).not.toBe(low.hash);
-  expect(high.lock.decisions.stuck?.thresholds["stuck"]?.act).toBe(0.75);
-  expect(low.lock.decisions.stuck?.thresholds["stuck"]?.act).toBe(0.85);
+  expect(high.lock.decisions.stuck?.thresholds["stuck"]?.act).toBe(0.7);
+  expect(low.lock.decisions.stuck?.thresholds["stuck"]?.act).toBe(0.8);
   for (const decision of Object.values(high.lock.decisions)) {
     for (const limits of Object.values(decision?.thresholds ?? {})) expect(limits.unsure).toBeLessThanOrEqual(limits.act);
   }

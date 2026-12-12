@@ -247,31 +247,30 @@ test("after a turn the check asks again only once the conversation grew by half,
   assert.equal(findMoments(readTimeline(compacted.lines), OPTIONS).filter((m) => m.trigger === "turn").length, 2);
 });
 
-test("an interrupted turn is not checked when it ends, but an idle spell after it still is", () => {
+test("an interrupted turn is not checked when it ends", () => {
   const s = new Session().prompt("fix the login bug in the auth module").tool("Edit", { file_path: "src/auth.ts" }, {}, 150_000).interrupt();
-  assert.equal(findMoments(readTimeline(s.lines), OPTIONS).length, 0);
   s.wait(4000).prompt("and the auth module tests for the login bug");
-  assert.deepEqual(
-    findMoments(readTimeline(s.lines), OPTIONS).map((m) => m.trigger),
-    ["idle"],
-  );
+  assert.equal(findMoments(readTimeline(s.lines), OPTIONS).length, 0);
 });
 
-test("an idle spell is a fresh-start moment once the cache lifetime and half a minute have passed", () => {
-  const big = new Session().prompt("fix the login bug in the auth module").tool("Edit", { file_path: "src/auth.ts" }, {}, 60_000).answer(60_000);
-  const ended = big.now;
-  big.wait(4000).prompt("and also the login bug in the auth tests");
-  const [expired] = findMoments(readTimeline(big.lines), OPTIONS);
-  assert.equal(expired?.trigger, "idle");
-  assert.deepEqual(expired?.signals, ["cache_expired"]);
-  assert.equal(expired?.at, new Date(ended + 3600_000 + 30_000).toISOString());
-  assert.equal(expired?.after?.[0], "User: and also the login bug in the auth tests");
+test("a long break is not a moment by itself; a prompt on a new task after it is", () => {
+  const answered = () => new Session().prompt("fix the login bug in the auth module").tool("Edit", { file_path: "src/auth.ts" }, {}, 60_000).answer(60_000);
+  const same = answered();
+  same.wait(4000).prompt("and also the login bug in the auth tests");
+  assert.equal(findMoments(readTimeline(same.lines), OPTIONS).length, 0);
+  const fresh = answered();
+  fresh.wait(4000).prompt("write release notes for the android store listing");
+  const [found, ...rest] = findMoments(readTimeline(fresh.lines), OPTIONS);
+  assert.equal(rest.length, 0);
+  assert.equal(found?.trigger, "prompt");
+  assert.deepEqual(found?.signals, ["cache_expired", "new_prompt_low_overlap"]);
+});
 
-  // Back before the idle check would have run: nothing.
-  const early = new Session().prompt("fix the login bug in the auth module").tool("Edit", { file_path: "src/auth.ts" }, {}, 60_000).answer(60_000);
-  early.wait(3600).prompt("and also the login bug in the auth tests");
-  assert.equal(findMoments(readTimeline(early.lines), OPTIONS).length, 0);
-
+test("a follow-up in new words is still a moment for a decision model, marked as a follow-up", () => {
+  const s = new Session().prompt("fix the login bug in the auth module").tool("Edit", { file_path: "src/auth.ts" }, {}, 60_000).answer(60_000);
+  s.prompt("pushed, give me release notes for customers");
+  const [found] = findMoments(readTimeline(s.lines), OPTIONS);
+  assert.deepEqual(found?.signals, ["new_prompt_low_overlap", "follow_up"]);
 });
 
 test("compactions and commands between turns keep the checks the plugin made before them", () => {
@@ -285,22 +284,16 @@ test("compactions and commands between turns keep the checks the plugin made bef
   assert.deepEqual(kinds(auto).slice(-3), ["turn_end", "prompt", "compact"]);
   assert.deepEqual(triggers(auto), ["turn", "prompt"]);
 
-  // Two hours later: the idle check ran an hour and half a minute after the turn, whatever came next.
+  // Two hours later: the break itself adds nothing, whatever came next.
   const ended = answered();
-  const end = ended.now;
   ended.wait(7200).compact().prompt("write release notes for the android store listing");
-  const idle = findMoments(readTimeline(ended.lines), { ...OPTIONS, window: 200_000 });
-  assert.deepEqual(
-    idle.map((m) => m.trigger),
-    ["turn", "idle", "prompt"],
-  );
-  assert.equal(idle[1]?.at, new Date(end + 3600_000 + 30_000).toISOString());
+  assert.deepEqual(triggers(ended), ["turn", "prompt"]);
   const typed = answered();
   typed.wait(7200).command("compact").compact().prompt("write release notes for the android store listing");
-  assert.deepEqual(triggers(typed), ["turn", "idle"]);
+  assert.deepEqual(triggers(typed), ["turn"]);
   const custom = answered();
   custom.wait(7200).command("review").tool("Read", { file_path: "a.ts" }, {}, 171_000).answer(171_000);
-  assert.deepEqual(triggers(custom), ["turn", "idle"]);
+  assert.deepEqual(triggers(custom), ["turn"]);
 
   // An automatic compaction in the middle of a turn ends nothing.
   const midTurn = new Session().prompt("fix the login bug in the auth module").tool("Edit", { file_path: "src/auth.ts" }, {}, 170_000);
@@ -329,7 +322,7 @@ test("compactions and commands between turns keep the checks the plugin made bef
     message: { role: "user", content: [{ type: "image", source: { type: "base64", media_type: "image/png", data: "iVBORw0KGgo=" } }] },
   });
   imageOnly.wait(20).answer(171_000);
-  assert.deepEqual(triggers(imageOnly), ["turn", "idle"]);
+  assert.deepEqual(triggers(imageOnly), ["turn"]);
 
   // A notification while a tool call is still running does not end the turn.
   const running = new Session().prompt("fix the login bug in the auth module");

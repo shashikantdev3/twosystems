@@ -23,7 +23,8 @@ const DEFAULT_THRESHOLDS: Record<"model" | "rules", Record<DecisionName, Record<
     fresh_start: { clear: { act: 0.85, unsure: 0.6 }, compact: { act: 0.9, unsure: 0.7 } },
   },
   rules: {
-    stuck: { stuck: { act: 0.85, unsure: 0.6 } },
+    // 0.80 lets "the same error (or command) three times" with "no file changed" speak: the rules score it 0.82.
+    stuck: { stuck: { act: 0.8, unsure: 0.6 } },
     fresh_start: { clear: { act: 0.75, unsure: 0.6 }, compact: { act: 0.75, unsure: 0.6 } },
   },
 };

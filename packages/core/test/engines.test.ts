@@ -12,7 +12,9 @@ import {
 import { OllamaEngine, isLocalHost } from "../src/engines/ollama.js";
 import { RulesEngine, freshStartProbabilities, stuckProbabilities } from "../src/engines/rules.js";
 import { EngineError, normalize } from "../src/engines/types.js";
+import { defaultLock } from "../src/lock.js";
 import { type DecisionQuestion, QUESTIONS } from "../src/questions.js";
+import type { StuckSignal } from "../src/signals.js";
 
 const fixture = (name: string) =>
   JSON.parse(readFileSync(new URL(`../../test/fixtures/${name}`, import.meta.url), "utf8")) as {
@@ -101,8 +103,20 @@ test("OpenRouter engine failures carry a reason code", async () => {
 test("the rules engine turns signals into probabilities without a model", async () => {
   assert.deepEqual(stuckProbabilities([]), { progressing: 1, stuck: 0 });
   assert.equal(stuckProbabilities(["repeated_error", "repeated_command"]).stuck, 0.875);
+  // Every pair of stuck signals, and which of them speak at the default threshold.
+  const act = defaultLock({ kind: "rules" }).decisions.stuck?.thresholds["stuck"]?.act ?? 1;
+  const speaks = (...signals: StuckSignal[]) => (stuckProbabilities(signals)["stuck"] ?? 0) >= act;
+  assert.equal(speaks("repeated_error", "no_file_change"), true);
+  assert.equal(speaks("repeated_command", "no_file_change"), true);
+  assert.equal(speaks("repeated_error", "repeated_command"), true);
+  assert.equal(speaks("repeated_error", "many_tool_calls"), false);
+  assert.equal(speaks("repeated_command", "many_tool_calls"), false);
+  assert.equal(speaks("no_file_change", "many_tool_calls"), false);
+  for (const one of ["repeated_error", "repeated_command", "no_file_change", "many_tool_calls"] as const) assert.equal(speaks(one), false);
   assert.equal(freshStartProbabilities(["new_prompt_low_overlap", "large_context"]).clear, 0.8);
-  assert.equal(freshStartProbabilities(["large_context", "cache_expired"]).compact, 0.8);
+  // A follow-up in new words, or a break in a large conversation, is not a reason to speak.
+  assert.equal(freshStartProbabilities(["new_prompt_low_overlap", "follow_up"]).continue, 1);
+  assert.equal(freshStartProbabilities(["large_context", "cache_expired"]).compact, 0.65);
   const engine = new RulesEngine();
   const answer = await engine.decide({ question: QUESTIONS.fresh_start, signals: ["large_context"] });
   assert.deepEqual(answer.probabilities, { continue: 0.35, compact: 0.65, clear: 0 });

@@ -1,10 +1,17 @@
 // Signals: cheap facts computed from what the agent did, with no model involved.
 // Most moments stop here. A decision model is asked only when a signal fires.
 // Part of twosystems, created by Shashikant.
+import { followUpSigns } from "./followup.js";
+import { contentWords } from "./words.js";
+
+export { contentWords };
 
 /** One thing that happened in a session, as reported by an adapter. Times are milliseconds since 1970. */
 export type Observation =
-  | { kind: "prompt"; at: number; text: string }
+  /** `words`: the distinct words of the whole prompt, where memory allows, because `text` is cut short. */
+  | { kind: "prompt"; at: number; text: string; words?: string[] }
+  /** The agent's final answer of a turn, kept only as its distinct words. */
+  | { kind: "answer"; at: number; words: string[] }
   | {
       kind: "tool";
       at: number;
@@ -25,7 +32,7 @@ export type StuckSignal =
   | "repeated_error"
   | "no_file_change"
   | "many_tool_calls";
-export type FreshStartSignal = "large_context" | "cache_expired" | "new_prompt_low_overlap";
+export type FreshStartSignal = "large_context" | "cache_expired" | "new_prompt_low_overlap" | "follow_up";
 export type SignalName = StuckSignal | FreshStartSignal;
 
 /** Thresholds for the rule signals. Plain numbers so they can be tuned and tested. */
@@ -122,18 +129,6 @@ export function stuckSignals(observations: readonly Observation[]): StuckSignal[
   return signals;
 }
 
-const STOP_WORDS = new Set(
-  "a again also an and any are as at be but by can do does for from has have here how i if in into is it its just me my no not now of on or our please so still that the then there this to too us was we what when where which why will with you your".split(
-    " ",
-  ),
-);
-
-/** Distinct lower-case words of three or more letters, without common filler words. */
-export function contentWords(text: string): Set<string> {
-  const words = text.toLowerCase().match(/[\p{L}\p{N}_]{3,}/gu) ?? [];
-  return new Set(words.filter((w) => !STOP_WORDS.has(w)));
-}
-
 /** Share of the new prompt's words that already appeared in the earlier prompts, from 0 to 1. */
 export function promptOverlap(newPrompt: string, earlierPrompts: readonly string[]): number {
   const fresh = contentWords(newPrompt);
@@ -174,16 +169,42 @@ export function freshStartSignals(input: FreshStartInput): FreshStartSignal[] {
   const last = observations.at(-1);
   if (last !== undefined && now - last.at >= cacheTtlSeconds * 1000) signals.push("cache_expired");
 
-  if (isNewTopic(observations, prompt)) signals.push("new_prompt_low_overlap");
+  if (lowOverlap(observations, prompt)) {
+    signals.push("new_prompt_low_overlap");
+    if (followUpSigns(prompt, knownWords(observations)).length > 0) signals.push("follow_up");
+  }
   return signals;
 }
 
+/** Words already used in the conversation: earlier prompts in full, the agent's last answers, recent commands and file names. */
+function knownWords(observations: readonly Observation[]): Set<string> {
+  const known = new Set<string>();
+  const add = (words: Iterable<string>) => {
+    for (const word of words) known.add(word);
+  };
+  for (const o of observations) {
+    if (o.kind === "prompt") add(o.words ?? contentWords(o.text));
+    else if (o.kind === "tool") {
+      if (o.command !== undefined) add(contentWords(o.command));
+      for (const file of o.files ?? []) add(contentWords(file.split(/[\\/]/).at(-1) ?? ""));
+    }
+  }
+  for (const o of observations.filter((x) => x.kind === "answer").slice(-2)) if (o.kind === "answer") add(o.words);
+  return known;
+}
+
 /**
- * True when a prompt shares almost no words with the last five prompts: the
- * rule behind `new_prompt_low_overlap`, without the size limit the fresh-start
- * check adds. The task meter uses it to start a new task.
+ * True when a prompt looks like a new task: it shares almost no words with the
+ * last five prompts and shows no sign of following up on the conversation. It
+ * has no size limit, unlike the fresh-start check. The task meter uses it to
+ * start a new task.
  */
 export function isNewTopic(observations: readonly Observation[], prompt: string): boolean {
+  return lowOverlap(observations, prompt) && followUpSigns(prompt, knownWords(observations)).length === 0;
+}
+
+/** True when a prompt shares almost no words with the last five prompts: the rule behind `new_prompt_low_overlap`. */
+function lowOverlap(observations: readonly Observation[], prompt: string): boolean {
   const earlier = observations.filter((o) => o.kind === "prompt").map((o) => (o.kind === "prompt" ? o.text : ""));
   if (earlier.length === 0 || contentWords(prompt).size < SIGNAL_RULES.minPromptWords) return false;
   return promptOverlap(prompt, earlier.slice(-5)) < SIGNAL_RULES.lowOverlap;

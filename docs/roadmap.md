@@ -2,7 +2,7 @@
 
 twosystems is built in short sprints, each about one week at an evenings-and-weekends pace. Every sprint ends with a review against its exit checks before anything is merged or published. Sprint lengths are targets, not promises.
 
-**Current sprint:** the task meter and billed-cost benchmark (below, before Sprint 4). Sprints 0 to 3 are built: npm 0.1.0-alpha.3, PyPI 0.1.0a3 and the Claude Code plugin are out. Sprint 3's labelling and Sprint 2's daily use run in the background.
+**Current sprint:** the task meter and billed-cost benchmark (below, before Sprint 4). Sprints 0 to 3 are built: npm 0.1.0-alpha.4, PyPI 0.1.0a4 and the Claude Code plugin are out. Sprint 3's labelling and Sprint 2's daily use run in the background.
 
 The two long poles are labelling real sessions for calibration and collecting enough real usage for the verified receipt. Both start early and run in the background from Sprint 2 onwards.
 

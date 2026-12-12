@@ -5,8 +5,8 @@
 //   at most once every five calls per loop), a decision model or the rules
 //   alone judge; when confident, and only in a permission mode where Claude
 //   Code shows its dialog, Claude Code asks the user before the step.
-// - Fresh start: when the conversation is large, the prompt cache has probably
-//   expired, or a new prompt looks like a different task, a band above the
+// - Fresh start: when a new prompt looks like a different task, or a decision
+//   model finds a large conversation ready for a fresh start, a band above the
 //   prompt (a pane where no band is drawn) offers Clear, Compact or Keep going.
 //   Nothing is done without a press, and a held prompt is always put back or
 //   kept waiting, never dropped.
@@ -52,6 +52,7 @@ import {
   toolCommand,
   toolFiles,
   userActionRecord,
+  wordsOf,
 } from "./core/portable.js";
 import { EventLog, type LogFiles, homeFolder } from "./plugin/eventlog.js";
 import { type Settings, makeEngine, readSettings, thresholdsFor } from "./plugin/settings.js";
@@ -103,7 +104,6 @@ let log = new EventLog(null);
 let home: string | null = null;
 let agentVersion: string | undefined;
 let running = false;
-let idleTimer: { cancel: () => void } | null = null;
 const warnings: string[] = [];
 let started: Promise<void> | null = null;
 /** A fitted decisions.lock from the data folder, read once per load; null for the built-in thresholds. */
@@ -396,8 +396,12 @@ async function sendHeld($: Host, text: string): Promise<void> {
   await $.prompt.submit({ text, asUser: true });
 }
 
-/** Run the fresh-start check with no new prompt (after a turn, or after an idle spell). */
-async function freshStartCheck($: Host, reason: "turn" | "idle"): Promise<void> {
+/**
+ * Run the fresh-start check after a turn, with no new prompt. A long break is
+ * not checked on its own: people mostly come back to the same task, so twosystems
+ * waits for the next prompt and speaks only if that looks like a new task.
+ */
+async function freshStartCheck($: Host): Promise<void> {
   if (running || !(await hasPerson($))) return;
   const place = await placeFor($);
   if (place === "none" || (await currentBand($)) !== null) return;
@@ -411,7 +415,7 @@ async function freshStartCheck($: Host, reason: "turn" | "idle"): Promise<void> 
   });
   if (signals.length === 0) return;
   // After a turn only a large conversation can fire, so ask again only when it has grown by half.
-  if (reason === "turn" && tracker.lastFreshStartTokens > 0 && tokens < tracker.lastFreshStartTokens * 1.5) return;
+  if (tracker.lastFreshStartTokens > 0 && tokens < tracker.lastFreshStartTokens * 1.5) return;
   tracker.lastFreshStartTokens = tokens;
   const { evaluation, session } = await decide($, "fresh_start", tracker.main.observations);
   let moment = !running;
@@ -432,14 +436,6 @@ async function freshStartCheck($: Host, reason: "turn" | "idle"): Promise<void> 
     );
   }
   await record($, evaluation, moment);
-}
-
-function scheduleIdleCheck($: Host): void {
-  idleTimer?.cancel();
-  idleTimer = $.clock.after(settings.cacheTtlSeconds * 1000 + 30_000, () => {
-    idleTimer = null;
-    void freshStartCheck($, "idle").catch(() => undefined);
-  });
 }
 
 /** Record a clear or compact the user took after a suggestion, and remember the size it left. */
@@ -610,8 +606,6 @@ export const register: Register = (on, received) => {
       if (e.text.trim() !== "") tracker.remember(e.agentId, { kind: "prompt", at, text: e.text });
       if (e.agentId === undefined) {
         running = true;
-        idleTimer?.cancel();
-        idleTimer = null;
       }
     } catch {
       // Observation only.
@@ -724,7 +718,7 @@ export const register: Register = (on, received) => {
     return response;
   });
 
-  // End of a turn: settle unanswered questions, plan the idle check, maybe
+  // End of a turn: settle unanswered questions, remember the answer's words, maybe
   // suggest a fresh start, and add the receipt line under the answer.
   on("turn.complete", async ($, e, next) => {
     const result = await next(e);
@@ -734,12 +728,12 @@ export const register: Register = (on, received) => {
       }
       if (e.agentId !== undefined) return result;
       running = false;
+      if (!e.isAborted) tracker.remember(undefined, { kind: "answer", at: await $.clock.now(), words: wordsOf(e.answer ?? "") });
       if (!(await hasPerson($))) return result;
       await refreshWindow($);
-      scheduleIdleCheck($);
       if (e.reason === "answer") {
         $.clock.after(0, () => {
-          void freshStartCheck($, "turn").catch(() => undefined);
+          void freshStartCheck($).catch(() => undefined);
         });
       }
       if (!settings.receiptLine) return result;

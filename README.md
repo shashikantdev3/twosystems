@@ -6,7 +6,7 @@ Created and maintained by **[Shashikant](https://github.com/shashikantdev3)**.
 
 [![ci](https://github.com/shashikantdev3/twosystems/actions/workflows/ci.yml/badge.svg)](https://github.com/shashikantdev3/twosystems/actions/workflows/ci.yml)
 
-> **Status: alpha (Sprint 3).** The Claude Code plugin runs all three checks inside Claude Code, and the `twosystems` command works with GitHub Copilot and Codex hooks. Both are tested, but not yet in long real use. The calibration kit is built: you can fit thresholds on your own labelled sessions. The thresholds twosystems ships are still cautious defaults until they are fitted on about 300 labelled moments. Plans and progress are in [docs/roadmap.md](docs/roadmap.md). Star or watch the repository to follow along.
+> **Status: alpha (0.1.0-alpha.4).** The Claude Code plugin runs all three checks inside Claude Code, and the `twosystems` command works with GitHub Copilot and Codex hooks. Both are tested, but not yet in long real use. The calibration kit is built: you can fit thresholds on your own labelled sessions. The thresholds twosystems ships are still cautious defaults until they are fitted on about 300 labelled moments. Plans and progress are in [docs/roadmap.md](docs/roadmap.md). Star or watch the repository to follow along.
 
 ## The problem
 
@@ -19,7 +19,7 @@ Many tools promise to cut tokens, but a tool's own counter is not your bill. In 
 ## What twosystems does
 
 1. **Stuck check.** When the agent keeps running the same failing command or meeting the same error, twosystems asks you before its next step: allow it to keep going, or deny it and give the agent a hint. Calibration lets you decide how rare a false alarm must be.
-2. **Fresh-start check.** When a new prompt looks unrelated to the work in the session, the conversation is large, or you come back after the cache has expired, it suggests clearing or compacting and lets you choose.
+2. **Fresh-start check.** When a new prompt looks like a different task, it suggests clearing or compacting and lets you choose. With a decision model it also looks at large conversations after a turn. See [what works without a model](#what-works-without-a-model).
 3. **Honest receipt.** It reports its own cost, estimated savings, and a verified figure. The verified figure comes from a small random holdout: for about one moment in ten, twosystems stays silent on purpose, so results with and without it can be compared. Recovery cost (tokens spent rebuilding context after a fresh start) is planned for Sprint 5.
 4. **Task meter.** It shows how long each task took, how many tokens it used and what that would cost at API prices: in the Claude Code status line and `/twosystems`, and with `twosystems tasks`. A task starts at the first prompt, after `/clear`, or at a prompt on a new topic. On a Claude plan you pay the plan; the cost shows what the same work would cost through the API.
 
@@ -52,6 +52,22 @@ The name comes from the idea of two kinds of thinking, a fast one and a slow one
 - **You** have the final say. twosystems never acts on its own: it shows a suggestion, and the agent stops only when you choose to stop it.
 
 Thresholds can be calibrated on labelled moments from your own sessions, so that "confident" means something measurable: `twosystems moments` finds the moments in your saved Claude Code sessions, `twosystems-calibrate label` asks one key per moment, and `twosystems-calibrate fit` writes a `decisions.lock` chosen so that, with 95% confidence, no more than 5% of its interruptions are wrong (both numbers are yours to set). The guarantee assumes your labelled moments are a fair sample of the moments to come; moments from one session are alike, so treat it as a little optimistic. A lock is used only with the engine and question wording it was fitted for, and not when the model reports a version other than the one it was fitted on (when either side gives no version, the lock is used); anything else falls back to the built-in thresholds and is logged as a mismatch. After a model update, `twosystems-calibrate check` tells you whether the answers drifted. See the [Python package](python/README.md). Until you fit your own, cautious built-in thresholds apply.
+
+## What works without a model
+
+With no key and no local model, twosystems runs on plain rules. Nothing leaves your machine and it costs nothing, but rules see less than a model does:
+
+| Check | Rules only (no key, the default) | With a decision model |
+|---|---|---|
+| Stuck | Asks when the same error or the same failing command came three times, together with no file changed in ten tool calls, or when both repeat. Silent on a long run or a lot of reading alone. | The model judges every moment a rule marks |
+| New task | Suggests a fresh start when a new prompt shares almost no words with the last five and shows no sign of a follow-up. It stays silent when in doubt, so it misses some real new tasks. | The model judges every prompt in new words, possible follow-ups included |
+| Large conversation | **Silent.** Size alone does not say the work is finished, and no reliable offline sign of that was found. | The model judges after a turn, again each time the conversation grows by half |
+| Long break | **Silent by itself.** People mostly come back to the same task. A new task after the break is suggested as above. | The same: twosystems waits for the next prompt |
+
+- The new-task check starts at **20,000 tokens** of conversation. That count includes the system prompt and the tools your agent loads, so with many tools or connectors a session can be past it from the first prompt.
+- In Claude Code, the new-task check runs on prompts typed in the **terminal**, where a prompt can be held until you choose. In the Desktop app and VS Code prompts are not held, so with rules only there is no fresh-start suggestion there. The stuck check, the task meter and the receipt work in all of them.
+- In auto, don't-ask and bypass modes the stuck check is silent, because Claude Code shows no dialog there. A quiet notice for those modes is [planned](docs/design/quiet-stuck-notice.md).
+- A higher false-alarm level in the plugin's settings makes the rules speak sooner. At "high" a large conversation is enough by itself, and that will often be wrong.
 
 ## Where it will run
 

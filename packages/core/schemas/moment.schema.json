@@ -15,7 +15,7 @@
     "decision": { "enum": ["stuck", "fresh_start"] },
     "trigger": {
       "enum": ["tool", "turn", "idle", "prompt"],
-      "description": "What started the check: before a tool call, after a turn, after an idle spell, or before a typed prompt is sent."
+      "description": "What started the check: before a tool call, after a turn, after an idle spell (made only before 0.1.0-alpha.4), or before a typed prompt is sent."
     },
     "agent": { "enum": ["claude-code", "copilot", "codex", "cursor", "windsurf", "other"] },
     "session": { "$ref": "#/$defs/token" },

@@ -4,7 +4,7 @@
 // "what happened next" for the person labelling it. Pure: no files, no network.
 // Part of twosystems, created by Shashikant.
 import type { Agent, DecisionName, Moment, MomentScore, MomentTrigger } from "./model.js";
-import { rememberIn, toolCommand, toolFiles } from "./observations.js";
+import { rememberIn, toolCommand, toolFiles, wordsOf } from "./observations.js";
 import { sessionToken } from "./pipeline.js";
 import { QUESTIONS, labelsOf, questionHash, sha256 } from "./questions.js";
 import { redactAndClip } from "./redact.js";
@@ -18,8 +18,6 @@ export const MOMENT_RULES = {
   stuckCheckEvery: 5,
   /** After a turn, the fresh-start check asks again only once the conversation has grown by half, as in the plugin. */
   regrowth: 1.5,
-  /** The plugin's idle check runs this long after the prompt cache lifetime has passed. */
-  idleGraceMs: 30_000,
   /** Lines of "what happened next" kept with each moment. */
   afterLines: 6,
   /** Longest command, error or prompt text in a "what happened next" line. */
@@ -40,7 +38,7 @@ const ASKING_MODES = new Set(["default", "acceptEdits", "plan"]);
 export interface MomentOptions {
   agent: Agent;
   session: string;
-  /** Prompt cache lifetime used for the cache-expired signal and the idle check, in seconds. */
+  /** Prompt cache lifetime used for the cache-expired signal, in seconds. */
   cacheTtlSeconds: number;
   /** The session's context window in tokens, as the plugin learns it. Undefined: unknown, as for the hook command. */
   window?: number;
@@ -130,8 +128,6 @@ function moment(
  *   evidence since the last check, when a stuck signal fires;
  * - fresh start, "turn": when a turn ends and a fresh-start signal fires; once
  *   it has asked, it asks again only after the conversation grew by half;
- * - fresh start, "idle": when nothing happened for the prompt cache lifetime
- *   and half a minute after a turn ended, at that point in time;
  * - fresh start, "prompt": when a typed prompt with no @ mention and no pasted
  *   image looks like a new task in a conversation of 20,000 tokens or more,
  *   the moment the plugin holds the prompt.
@@ -151,29 +147,22 @@ export function findMoments(events: readonly TimelineEvent[], options: MomentOpt
   let lastStuckCheck: number | undefined;
   let lastStuckCheckAt: number | undefined;
   let lastFreshStartTokens = 0;
-  let turnEndedAt: number | undefined;
-  const idleAfterMs = options.cacheTtlSeconds * 1000 + MOMENT_RULES.idleGraceMs;
   const contextTokens = (): number => {
     const last = observations.findLast((o) => o.kind === "context");
     return last?.kind === "context" ? last.tokens : 0;
   };
 
-  // The plugin's fresh-start check with no new prompt, after a turn or an idle spell.
-  const checkWithoutPrompt = (trigger: "turn" | "idle", at: number, index: number): void => {
+  // The plugin's fresh-start check with no new prompt, after a turn.
+  const checkAfterTurn = (at: number, index: number): void => {
     const signals = freshStartSignals({ observations, prompt: "", now: at, cacheTtlSeconds: options.cacheTtlSeconds });
     if (signals.length === 0) return;
     const tokens = contextTokens();
-    if (trigger === "turn" && lastFreshStartTokens > 0 && tokens < lastFreshStartTokens * MOMENT_RULES.regrowth) return;
+    if (lastFreshStartTokens > 0 && tokens < lastFreshStartTokens * MOMENT_RULES.regrowth) return;
     lastFreshStartTokens = tokens;
-    found.push(moment("fresh_start", trigger, options, at, [...observations], signals, afterOf(events, index, allTools)));
+    found.push(moment("fresh_start", "turn", options, at, [...observations], signals, afterOf(events, index, allTools)));
   };
 
   events.forEach((event, index) => {
-    // The plugin's idle timer fires unless a new turn starts first.
-    if (event.kind !== "turn_end" && turnEndedAt !== undefined) {
-      if (event.at >= turnEndedAt + idleAfterMs) checkWithoutPrompt("idle", turnEndedAt + idleAfterMs, index - 1);
-      turnEndedAt = undefined;
-    }
     switch (event.kind) {
       case "tool_use": {
         tools.set(event.id, { tool: event.tool, input: event.input });
@@ -204,9 +193,10 @@ export function findMoments(events: readonly TimelineEvent[], options: MomentOpt
         return;
       }
       case "turn_end":
-        // The plugin plans the idle check after every turn, and checks right away only after a full answer.
-        turnEndedAt = event.at;
-        if (!event.aborted) checkWithoutPrompt("turn", event.at, index);
+        // The plugin sees the answer and checks only after a full one.
+        if (event.aborted) return;
+        rememberIn(observations, { kind: "answer", at: event.at, words: wordsOf(event.answer ?? "") });
+        checkAfterTurn(event.at, index);
         return;
       case "prompt": {
         if (!event.images && !MENTION.test(event.text) && contextTokens() >= SIGNAL_RULES.minContextForFreshStart) {

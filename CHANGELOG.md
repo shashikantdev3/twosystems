@@ -6,6 +6,20 @@ All notable changes to twosystems are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0-alpha.4] - 2026-12-12
+
+npm `twosystems` 0.1.0-alpha.4, PyPI `twosystems` 0.1.0a4 and the Claude Code plugin 0.1.0-alpha.4: the task meter, and fewer false alarms with rules only.
+
+### Changed (rules only, the default without a key)
+
+- **New task:** low word overlap is no longer enough. A prompt that reads as a follow-up gets a new signal, `follow_up`, and the rules stay silent: it opens as a reply ("done", "now", "haan"), points back ("this", "isko"), names a routine step ("commit", "push", "run"), is mostly pasted text, or reuses words from the conversation. Earlier prompts are now compared in full (they were cut to 400 characters), together with the agent's last answers, recent commands and file names, all kept in memory only. English and Hindi in Latin script are covered. A decision model is still asked about these prompts, and sees the signal. The rules miss some real new tasks in exchange.
+- **Long break:** twosystems no longer checks on the break itself, with any engine. It waits for the next prompt, and the rules speak only if that looks like a new task. `twosystems moments` no longer makes `idle` moments; files that hold them stay valid.
+- **Large conversation:** still silent with rules only, now on purpose and documented. No reliable offline sign that the work is finished was found.
+- **Stuck:** the rules threshold is 0.80 (was 0.85), so the same error, or the same failing command, three times with no file changed now asks. No other combination of signals crosses the line at the default level. The medium and high false-alarm levels move with it, to 0.75 and 0.70.
+- The task meter starts a new task by the same stricter rule.
+- The READMEs say what rules-only mode can and cannot do, that the new-task check starts at 20,000 tokens with the system prompt and tools included, and that it runs only where prompts can be held (the terminal).
+- Decision record 0009, and a design note for a quiet stuck notice in the modes without a dialog (not built).
+
 ### Added
 
 - A `task` event type in the event log, marking where a task starts (`first_prompt`, `clear` or `new_task`), and an optional `task_id` on other records saying which task they belong to (decision 0008). It holds no prompt text. Valid and invalid examples and six shared edge cases cover it in both languages. Adapters released before this version treat a `task` record as a line they cannot read.
@@ -18,6 +32,7 @@ All notable changes to twosystems are recorded here. The format follows
 
 ### Fixed
 
+- `twosystems moments` no longer takes the notes Claude Code adds about side sessions for prompts the person typed.
 - The Claude Code plugin passes `claude plugin validate --strict` with Claude Code 2.1.330 as well as 2.1.303: the tests give the band the newer `isCollapsed` prop and read request bodies given as base64, and the plugin has an icon.
 
 ## [0.1.0-alpha.3] - 2026-10-20

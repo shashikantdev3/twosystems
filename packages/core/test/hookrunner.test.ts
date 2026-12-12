@@ -93,21 +93,27 @@ function bigSession(send: Awaited<ReturnType<typeof harness>>["send"], session: 
   return send({ session_id: session, cwd, hook_event_name: "SessionStart", source: "resume", context_tokens: 150_000, prompt_cache_likely_expired: true });
 }
 
-test("a resumed session whose cache has expired gets the cache signal on the next prompt", async () => {
+test("after the cache has expired, the rules wait for a prompt on a new task", async () => {
   const { send, events } = await harness();
   await bigSession(send, "r", "/w");
   const r = await send({ session_id: "r", cwd: "/w", hook_event_name: "UserPromptSubmit", prompt: "continue with the billing work please" });
   const decision = events.find((e) => e.type === "decision");
   assert.ok(decision?.type === "decision");
   assert.deepEqual(decision.decision.signals, ["large_context", "cache_expired"]);
-  assert.equal(decision.decision.suggestion, "compact");
-  assert.equal(typeof r.output["systemMessage"], "string");
+  assert.equal(decision.decision.band, "unsure");
+  assert.equal(r.output["systemMessage"], undefined);
+  const later = await harness();
+  await later.send({ session_id: "r", cwd: "/w", hook_event_name: "UserPromptSubmit", prompt: "Refactor the payment service billing client" });
+  await bigSession(later.send, "r", "/w");
+  const fresh = await later.send({ session_id: "r", cwd: "/w", hook_event_name: "UserPromptSubmit", prompt: "write release notes for the android store listing" });
+  assert.match(String(fresh.output["systemMessage"]), /cache has probably expired.*different task.*\/clear/);
 });
 
 test("only a manual compact counts as taking a compact suggestion", async () => {
   const { send, events } = await harness();
+  await send({ session_id: "c", cwd: "/w", hook_event_name: "UserPromptSubmit", prompt: "Refactor the payment service billing client" });
   await bigSession(send, "c", "/w");
-  await send({ session_id: "c", cwd: "/w", hook_event_name: "UserPromptSubmit", prompt: "continue with the billing work please" });
+  await send({ session_id: "c", cwd: "/w", hook_event_name: "UserPromptSubmit", prompt: "write release notes for the android store listing" });
   await send({ session_id: "c", cwd: "/w", hook_event_name: "PreCompact", trigger: "auto" });
   await send({ session_id: "c", cwd: "/w", hook_event_name: "SessionStart", source: "compact" });
   assert.equal(events.filter((e) => e.type === "user_action").length, 0);

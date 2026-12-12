@@ -34,6 +34,7 @@ export {
   promptOverlap,
   stuckSignals,
 } from "./signals.js";
+export { FOLLOW_UP_RULES, type FollowUpSign, followUpSigns, ownWords } from "./followup.js";
 export { REDACTED, clip, looksRandom, redact, redactAndClip, wellFormed } from "./redact.js";
 export { STATE_LIMITS, type State, type StateInput, buildState } from "./state.js";
 export {
@@ -59,7 +60,7 @@ export {
   seededRandom,
 } from "./receipt.js";
 export { SIGNAL_TEXT, describe, freshStartMessage, stuckMessage, thousands } from "./messages.js";
-export { OBSERVATION_LIMITS, isEditTool, rememberIn, shorten, storable, toolCommand, toolFiles } from "./observations.js";
+export { OBSERVATION_LIMITS, isEditTool, rememberIn, shorten, storable, toolCommand, toolFiles, wordsOf } from "./observations.js";
 export { type RecordSource, type RequestUsage, exactUsageRecord, taskRecord, userActionRecord } from "./records.js";
 export { formatReceipt, money } from "./receipttext.js";
 export {

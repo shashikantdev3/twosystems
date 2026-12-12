@@ -132,7 +132,7 @@ export interface MomentScore {
 
 /**
  * What started the check: before a tool call ("tool"), after a turn ("turn"),
- * after an idle spell ("idle"), or before a typed prompt is sent ("prompt").
+ * after an idle spell ("idle", made only before 0.1.0-alpha.4), or before a typed prompt is sent ("prompt").
  */
 export type MomentTrigger = "tool" | "turn" | "idle" | "prompt";
 

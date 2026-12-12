@@ -11,6 +11,7 @@ export const SIGNAL_TEXT: Record<SignalName, string> = {
   large_context: "the conversation is large",
   cache_expired: "the prompt cache has probably expired",
   new_prompt_low_overlap: "the new prompt looks like a different task",
+  follow_up: "it may still follow up on this one",
 };
 
 export function describe(signals: readonly SignalName[]): string {

@@ -17,9 +17,10 @@ export type TimelineEvent =
   /**
    * The agent stopped: the time of its last output, placed before whatever
    * came next (a prompt, a command, a notification, a compaction between
-   * turns, or the end of the file). `aborted` when the person interrupted it.
+   * turns, or the end of the file). `aborted` when the person interrupted it;
+   * `answer` is the last text the agent wrote in the turn, when it wrote any.
    */
-  | { kind: "turn_end"; at: number; aborted: boolean }
+  | { kind: "turn_end"; at: number; aborted: boolean; answer?: string }
   | { kind: "compact"; at: number };
 
 type Json = Record<string, unknown>;
@@ -42,7 +43,7 @@ const INTERRUPTED = /^\[Request interrupted/;
 /** A slash command the person typed. */
 const COMMAND = /^<command-(name|message)>/;
 /** Lines that are commands, command output or notices rather than a typed prompt. */
-const NOT_A_PROMPT = /^(<command-name>|<command-message>|<command-args>|<local-command-|<bash-input>|<bash-stdout>|<bash-stderr>|<task-notification>|<user-memory-input>|\[Request interrupted)/;
+const NOT_A_PROMPT = /^(<command-name>|<command-message>|<command-args>|<local-command-|<bash-input>|<bash-stdout>|<bash-stderr>|<task-notification>|<side-sessions-event|<user-memory-input>|\[Request interrupted)/;
 
 /** A user entry Claude Code added itself (hook feedback, a compaction summary), which neither starts nor ends a turn. */
 function addedByClaudeCode(entry: Json): boolean {
@@ -83,6 +84,8 @@ export class TimelineBuilder {
   private readonly requests = new Set<string>();
   /** When the agent last produced output in the current turn, or undefined before any. */
   private lastOutput: number | undefined;
+  /** The last text the agent wrote in the current turn. */
+  private lastText: string | undefined;
   /** The person interrupted the current turn. */
   private interrupted = false;
   /** The permission mode Claude Code last recorded. */
@@ -97,8 +100,16 @@ export class TimelineBuilder {
   private pendingCompact: number | undefined;
 
   private endTurn(): void {
-    if (this.lastOutput !== undefined) this.events.push({ kind: "turn_end", at: this.lastOutput, aborted: this.interrupted });
+    if (this.lastOutput !== undefined) {
+      this.events.push({
+        kind: "turn_end",
+        at: this.lastOutput,
+        aborted: this.interrupted,
+        ...(this.lastText === undefined ? {} : { answer: this.lastText }),
+      });
+    }
     this.lastOutput = undefined;
+    this.lastText = undefined;
     this.interrupted = false;
   }
 
@@ -173,6 +184,8 @@ export class TimelineBuilder {
         }
       }
       const content = message["content"];
+      const text = textOf(content).trim();
+      if (text !== "") this.lastText = text;
       if (!Array.isArray(content)) return;
       for (const block of content.map(obj)) {
         if (block?.["type"] !== "tool_use") continue;

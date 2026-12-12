@@ -22,11 +22,15 @@ export function stuckProbabilities(signals: readonly SignalName[]): Record<strin
   return { progressing: 1 - stuck, stuck };
 }
 
-/** Probabilities for the fresh-start question from its signals, strongest case first. */
+/**
+ * Probabilities for the fresh-start question from its signals, strongest case
+ * first. Only a prompt on a new topic, with no sign of a follow-up, is enough
+ * for the rules to speak. A large conversation or a long break is not: people
+ * mostly come back to the same task, and no offline sign says it is finished.
+ */
 export function freshStartProbabilities(signals: readonly SignalName[]): Record<string, number> {
   const has = (s: SignalName) => signals.includes(s);
-  if (has("new_prompt_low_overlap")) return { continue: 0.1, compact: 0.1, clear: 0.8 };
-  if (has("large_context") && has("cache_expired")) return { continue: 0.15, compact: 0.8, clear: 0.05 };
+  if (has("new_prompt_low_overlap") && !has("follow_up")) return { continue: 0.1, compact: 0.1, clear: 0.8 };
   if (has("large_context")) return { continue: 0.35, compact: 0.65, clear: 0 };
   if (has("cache_expired")) return { continue: 0.45, compact: 0.55, clear: 0 };
   return { continue: 1, compact: 0, clear: 0 };

@@ -69,12 +69,12 @@ test("the receipt line can be switched off", { options: { engine: "rules", holdo
   expect(done.text).toBe("Still failing.");
 });
 
-test("after compacting, the next answer says how much smaller each request is", OPTIONS, async ($, on) => {
+test("after compacting, the next answer says how much smaller each request is", { options: { engine: "rules", holdout: 0, false_alarm_budget: "high" } }, async ($, on) => {
   const w = world(on);
   await start($);
   w.usage = { input: 2_000, cacheRead: 148_000 };
   await turn($, w, "fix the login bug in the auth module");
-  await w.clock.advance(3_600_000 + 30_000);
+  await w.clock.advance(1_000);
   const ui = await $.ui.mount({ plugin: "twosystems", surface: "terminal", component: "AbovePrompt", props: BAND_PROPS });
   await ui.press({ key: "compact" });
   await w.clock.settle();
