@@ -65,6 +65,9 @@ export function fileKey(path: string): string {
   return at >= 0 ? slashed.slice(at) : slashed;
 }
 
+/** Stands for Claude Code's own drawing above the prompt. */
+export const CLAUDE_CODE_ROW = "Claude Code's own row";
+
 export function world(
   on: On,
   options: { session?: string; window?: number; settings?: Record<string, unknown>; env?: Record<string, string> } = {},
@@ -156,6 +159,12 @@ export function world(
     return w.permission(e.tool);
   });
   on("session.surfaces", () => ({ value: w.surfaces as never }));
+  // What Claude Code itself draws above the prompt when the plugin has nothing to
+  // show. Newer builds have a stand-in of their own; 2.1.303, which CI pins, has none.
+  on("ui.render", { component: "AbovePrompt" }, ($, e) => {
+    const { Text } = $.ui.resolve(e);
+    return h(Text, null, CLAUDE_CODE_ROW) as never;
+  });
   on("ui.open", ($, e) => {
     w.opened.push(e.id);
     return { value: w.panePlaced ? { isPlaced: true as const } : { isPlaced: false as const, reason: "too narrow" } } as never;

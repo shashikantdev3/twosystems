@@ -2,7 +2,7 @@
 // drawn), its buttons, the held prompt, and what each choice records.
 // Part of twosystems, created by Shashikant.
 import { type Engine, expect, test } from "claude-code/testing";
-import { BAND_PROPS, type World, actions, decisions, start, turn, world } from "./world.js";
+import { BAND_PROPS, CLAUDE_CODE_ROW, type World, actions, decisions, start, turn, world } from "./world.js";
 
 const OPTIONS = { options: { engine: "rules", holdout: 0 } };
 /** At the high false-alarm level a large conversation is enough for the rules, which puts a band up without a held prompt. */
@@ -131,7 +131,10 @@ test("a large conversation and a long break show nothing by default; a new task 
   await start($);
   await largeTurn($, w);
   await w.clock.advance(2 * HOUR);
-  expect(await (await band($)).find({ key: "compact" })).toBe(undefined);
+  const quiet = await band($);
+  expect(await quiet.find({ key: "compact" })).toBe(undefined);
+  expect((await quiet.find({ type: "Text" }))?.text).toBe(CLAUDE_CODE_ROW);
+  await quiet.unmount();
   expect(decisions(w).filter((d) => d["band"] === "act").length).toBe(0);
   const same = await $.prompt.submit({ text: "pushed, now give release notes for customers", wait: false, origin: { kind: "composer" } });
   expect(same.drop).toBe(undefined);
