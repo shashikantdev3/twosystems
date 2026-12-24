@@ -4,7 +4,7 @@
 
 Created and maintained by **[Shashikant](https://github.com/shashikantdev3)**. Apache License 2.0.
 
-> **Alpha (0.1.0-alpha.4).** The engine, the `twosystems` command and the hook adapters are built and tested against recorded hook payloads. They have not yet been used for long in real sessions, and the thresholds are cautious defaults, not fitted on data. Expect changes. Feedback and issues are welcome: https://github.com/shashikantdev3/twosystems/issues
+> **Alpha (0.1.0-alpha.5).** The engine, the `twosystems` command and the hook adapters are built and tested against recorded hook payloads. They have not yet been used for long in real sessions, and the thresholds are cautious defaults, not fitted on data. Expect changes. Feedback and issues are welcome: https://github.com/shashikantdev3/twosystems/issues
 >
 > **Using Claude Code?** The [twosystems plugin](https://github.com/shashikantdev3/twosystems/tree/main/packages/claude-code) is the better choice there: it runs inside Claude Code, needs no Node.js, and reads exact token counts.
 

@@ -6,7 +6,7 @@ Created and maintained by **[Shashikant](https://github.com/shashikantdev3)**.
 
 [![ci](https://github.com/shashikantdev3/twosystems/actions/workflows/ci.yml/badge.svg)](https://github.com/shashikantdev3/twosystems/actions/workflows/ci.yml)
 
-> **Status: alpha (0.1.0-alpha.4).** The Claude Code plugin has all of the features below, and the `twosystems` command handles GitHub Copilot and Codex hooks. Both have automated tests; neither has had long real use, and Codex has not been tried in a live session. The calibration kit is built: you can fit thresholds on your own labelled sessions. The thresholds twosystems ships are still cautious defaults until they are fitted on about 300 labelled moments. Changes on `main` that are not released yet are at the top of the [changelog](CHANGELOG.md). Plans and progress are in [docs/roadmap.md](docs/roadmap.md). Star or watch the repository to follow along.
+> **Status: alpha (0.1.0-alpha.5).** Feature work has stopped, because the stuck rules are [not shown to be better than counting steps](docs/stuck-check-measured.md). The Claude Code plugin has all of the features below, and the `twosystems` command handles GitHub Copilot and Codex hooks. Both have automated tests; neither has had long real use, and Codex has not been tried in a live session. The calibration kit is built: you can fit thresholds on your own labelled sessions. The thresholds twosystems ships are still cautious defaults until they are fitted on about 300 labelled moments. Changes on `main` that are not released yet are at the top of the [changelog](CHANGELOG.md). Plans and progress are in [docs/roadmap.md](docs/roadmap.md). Star or watch the repository to follow along.
 
 ## The problem
 
@@ -40,7 +40,7 @@ npm install --global twosystems@alpha
 twosystems doctor
 ```
 
-Then add the hook file for your agent from [`packages/core/hooks/`](packages/core/hooks/): GitHub Copilot (VS Code and the Copilot CLI share one file; stuck check only in this alpha) or Codex. The [package README](packages/core/README.md) explains where each file goes and how to choose the decision model. `twosystems receipt` shows what it did. npm and PyPI still have 0.1.0-alpha.3, without `twosystems tasks`; to use what is on `main`, [build from source](CONTRIBUTING.md).
+Then add the hook file for your agent from [`packages/core/hooks/`](packages/core/hooks/): GitHub Copilot (VS Code and the Copilot CLI share one file; stuck check only in this alpha) or Codex. The [package README](packages/core/README.md) explains where each file goes and how to choose the decision model. `twosystems receipt` shows what it did, and `twosystems tasks` what each task cost. To use what is on `main`, [build from source](CONTRIBUTING.md).
 
 ## How it decides
 

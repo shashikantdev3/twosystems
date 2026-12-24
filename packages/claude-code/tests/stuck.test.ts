@@ -56,7 +56,7 @@ test("repeated failures make Claude Code ask; a Yes is recorded once the dialog 
   expect(actions(w)).toEqual(["keep_going"]);
   const record = w.events().find((e) => e["type"] === "decision");
   expect(record?.["agent"]).toBe("claude-code");
-  expect(record?.["adapter_version"]).toBe("0.1.0-alpha.4");
+  expect(record?.["adapter_version"]).toBe("0.1.0-alpha.5");
   expect(record?.["agent_version"]).toBe("2.1.303");
 
   // The next steps are not questioned again on the same evidence.

@@ -2,7 +2,7 @@
 
 Calibration and checking tools for [twosystems](https://github.com/shashikantdev3/twosystems), a cheap, honest watchman for AI coding agents created by Shashikant. The watchman itself (the Claude Code plugin, and the `twosystems` command with its hooks for Claude Code, GitHub Copilot and Codex) is on npm and GitHub; this package works on the files it writes.
 
-**Status: alpha (0.1.0a4).** Every command below works and is tested. The default thresholds twosystems ships are still cautious guesses until they are fitted on about 300 labelled moments. See the [roadmap](https://github.com/shashikantdev3/twosystems/blob/main/docs/roadmap.md).
+**Status: alpha (0.1.0a5).** Every command below works and is tested. The default thresholds twosystems ships are still cautious guesses until they are fitted on about 300 labelled moments. See the [roadmap](https://github.com/shashikantdev3/twosystems/blob/main/docs/roadmap.md).
 
 ## Fit thresholds on your own sessions
 

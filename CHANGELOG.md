@@ -6,6 +6,10 @@ All notable changes to twosystems are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0-alpha.5] - 2026-12-25
+
+npm `twosystems` 0.1.0-alpha.5, PyPI `twosystems` 0.1.0a5 and the Claude Code plugin 0.1.0-alpha.5: a stuck notice where nothing asks, a verified saving in dollars, and the measurement that ended feature work. On npm and PyPI this version also brings the changes of 0.1.0-alpha.4, which was never published there.
+
 ### Added
 
 - **A stuck notice where nothing asks** (decision 0010). In auto, don't-ask and bypass modes, and where the permission mode is not known, the Claude Code plugin shows a status line entry and one short message when the agent seems stuck. It runs beside the step and never stops or delays it, speaks once per loop, and has its own setting (`stuck_notice`, on by default). It is recorded with the reason `notice`, `notice_holdout` or `notice_not_shown`, takes part in the holdout, and is never counted as taken or declined.

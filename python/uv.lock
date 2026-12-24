@@ -495,7 +495,7 @@ wheels = [
 
 [[package]]
 name = "twosystems"
-version = "0.1.0a4"
+version = "0.1.0a5"
 source = { editable = "." }
 dependencies = [
     { name = "jsonschema" },
