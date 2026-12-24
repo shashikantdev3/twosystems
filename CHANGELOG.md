@@ -10,6 +10,7 @@ All notable changes to twosystems are recorded here. The format follows
 
 - **A stuck notice where nothing asks** (decision 0010). In auto, don't-ask and bypass modes, and where the permission mode is not known, the Claude Code plugin shows a status line entry and one short message when the agent seems stuck. It runs beside the step and never stops or delays it, speaks once per loop, and has its own setting (`stuck_notice`, on by default). It is recorded with the reason `notice`, `notice_holdout` or `notice_not_shown`, takes part in the holdout, and is never counted as taken or declined.
 - The receipt says when suggestions cost more than they saved, and how many suggestions were only a notice.
+- [docs/stuck-check-measured.md](docs/stuck-check-measured.md): the plain stuck rules measured on 355 public labelled runs. They are not shown to be better than counting steps (59% against 68% of flagged runs really stuck, difference not significant), so feature work stops. The plan and the scripts are in `bench/stuck-rules/`.
 - [docs/verified-saving.md](docs/verified-saving.md): how the verified saving is measured, how often it is wrong in simulation, and what it cannot tell you.
 - Claude Opus 5.6 and Claude Sonnet 5.6 in the price table (checked on 25 December 2026). `twosystems tasks` and `/twosystems` name the models they have no price for.
 

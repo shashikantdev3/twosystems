@@ -1,0 +1,89 @@
+test set: 1442 runs on 71 tasks
+
+DECIDING TEST: main group, main label
+  355 runs, 88 stuck (24.8%), 22 flagged
+  flagged: precision 59.1% (35.7 to 81.2), 13 of 22; recall 14.8% (7.4 to 22.1)
+  counting to 95: precision 68.2% (43.8 to 88.9), 15.0 of 22; recall 17.0%
+  DIFFERENCE: precision -9.1% (-30.0 to 9.1); recall -2.3% (-7.0 to 2.5)
+  false alarms: 0.041 per run that is not stuck; 9 of 267 such runs had one; 1 of 135 passed runs had one
+  calls left after the first alarm, median: rules 42 (first alarm at call 57), counting 36 (at call 95)
+  an alarm after the labelled start in 12 of 13 flagged stuck runs
+
+Second looks, fixed before the test tasks were scored; they decide nothing
+
+thrashing label only
+  355 runs, 53 stuck (14.9%), 22 flagged
+  flagged: precision 50.0% (26.7 to 73.3), 11 of 22; recall 20.8% (10.5 to 31.5)
+  counting to 95: precision 68.2% (41.2 to 88.2), 15.0 of 22; recall 28.3%
+  DIFFERENCE: precision -18.2% (-38.1 to 3.2); recall -7.5% (-15.9 to 1.3)
+
+stuck runs against passed runs only
+  223 runs, 88 stuck (39.5%), 14 flagged
+  flagged: precision 92.9% (72.7 to 100.0), 13 of 14; recall 14.8% (7.1 to 22.1)
+  counting to 101: precision 92.9% (70.0 to 100.0), 13.0 of 14; recall 14.8%
+  DIFFERENCE: precision 0.0% (-21.4 to 25.0); recall 0.0% (-3.4 to 3.2)
+
+counting to 40 as the flag
+  355 runs, 88 stuck (24.8%), 113 flagged
+  flagged: precision 46.9% (35.9 to 57.5), 53 of 113; recall 60.2% (47.4 to 72.3)
+  counting to 40: precision 46.9% (35.9 to 57.5), 53.0 of 113; recall 60.2%
+  DIFFERENCE: precision 0.0% (0.0 to 0.0); recall 0.0% (0.0 to 0.0)
+
+simple repeat guard as the flag
+  355 runs, 88 stuck (24.8%), 108 flagged
+  flagged: precision 46.3% (34.3 to 57.5), 50 of 108; recall 56.8% (46.4 to 65.9)
+  counting to 42: precision 47.8% (35.8 to 59.0), 51.7 of 108; recall 58.7%
+  DIFFERENCE: precision -1.5% (-10.2 to 7.1); recall -1.9% (-12.8 to 9.1)
+  false alarms: 2.120 per run that is not stuck; 58 of 267 such runs had one; 20 of 135 passed runs had one
+
+all agents, failures partly guessed from text
+  1302 runs, 267 stuck (20.5%), 60 flagged
+  flagged: precision 60.0% (44.0 to 73.9), 36 of 60; recall 13.5% (8.6 to 18.7)
+  counting to 103: precision 58.3% (43.8 to 71.4), 35.0 of 60; recall 13.1%
+  DIFFERENCE: precision 1.7% (-15.1 to 18.0); recall 0.4% (-3.5 to 3.5)
+  false alarms: 0.028 per run that is not stuck; 24 of 1035 such runs had one; 6 of 450 passed runs had one
+  calls left after the first alarm, median: rules 35.5 (first alarm at call 31.5), counting 50 (at call 103)
+  an alarm after the labelled start in 33 of 36 flagged stuck runs
+
+  openhands only
+  494 runs, 119 stuck (24.1%), 32 flagged
+  flagged: precision 62.5% (42.1 to 82.4), 20 of 32; recall 16.8% (10.2 to 23.4)
+  counting to 92: precision 70.3% (51.4 to 88.6), 22.5 of 32; recall 18.9%
+  DIFFERENCE: precision -7.8% (-27.1 to 7.7); recall -2.1% (-6.8 to 2.3)
+
+  miniswe only
+  492 runs, 88 stuck (17.9%), 21 flagged
+  flagged: precision 52.4% (28.6 to 73.9), 11 of 21; recall 12.5% (5.6 to 20.0)
+  counting to 63: precision 57.1% (31.6 to 81.8), 12.0 of 21; recall 13.6%
+  DIFFERENCE: precision -4.8% (-33.3 to 23.5); recall -1.1% (-7.5 to 5.4)
+
+  terminus2 only
+  316 runs, 60 stuck (19.0%), 7 flagged
+  flagged: precision 71.4% (40.0 to 100.0), 5 of 7; recall 8.3% (2.0 to 14.6)
+  counting to 205: precision 57.1% (25.0 to 100.0), 4.0 of 7; recall 6.7%
+  DIFFERENCE: precision 14.3% (-40.0 to 60.0); recall 1.7% (-4.5 to 5.0)
+
+simple repeat guard, all agents
+  1302 runs, 267 stuck (20.5%), 362 flagged
+  flagged: precision 37.3% (29.4 to 44.2), 135 of 362; recall 50.6% (43.4 to 57.4)
+  counting to 38: precision 40.1% (31.5 to 48.0), 145.3 of 362; recall 54.4%
+  DIFFERENCE: precision -2.8% (-7.4 to 1.3); recall -3.9% (-9.7 to 1.8)
+  false alarms: 2.419 per run that is not stuck; 227 of 1035 such runs had one; 70 of 450 passed runs had one
+
+rules with the 'unsure' band counted too (addendum)
+  355 runs, 88 stuck (24.8%), 74 flagged
+  flagged: precision 50.0% (37.1 to 62.6), 37 of 74; recall 42.0% (30.6 to 53.6)
+  counting to 52: precision 50.9% (36.0 to 65.5), 37.7 of 74; recall 42.8%
+  DIFFERENCE: precision -0.9% (-13.2 to 10.5); recall -0.8% (-10.1 to 9.2)
+  calls left after the first alarm, median: rules 43 (first alarm at call 19), counting 35.0 (at call 52)
+  an alarm after the labelled start in 36 of 37 flagged stuck runs
+
+1. Deciding test, second program
+  main group, main label: 88 of 355 runs; rules 13 of 22, counting 15.0 of 22; difference -9.1 (-30.8 to 8.7)
+  flagged by the rules only: 9 runs, 6 stuck; by counting only: 9 runs, 8 stuck
+2. Stuck rules rewritten from their description, main group, all 89 tasks
+  the same signals at 12103 of 12104 check points
+3. Label checks, added after the result
+  'the run failed its tests' in place of the label: 220 of 355 runs; rules 21 of 22, counting 21.0 of 22; difference 0.0 (-13.3 to 14.3)
+  without 38 uncertain runs: 73 of 317 runs; rules 11 of 16, counting 11.5 of 16; difference -3.1 (-23.1 to 19.0)
+  repeated-command label only: 51 of 355 runs; rules 7 of 22, counting 7.0 of 22; difference 0.0 (-22.2 to 22.2)

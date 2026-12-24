@@ -71,6 +71,8 @@ The agent edits files and runs commands in each run's copy, on this machine. Giv
 
 A study's tasks and hidden tests are kept out of this repository until its runs are done: an agent that can read the web could otherwise find them. Each study ships with a check that every hidden test fails on the task as given and passes after a known good fix.
 
+[`stuck-rules/`](stuck-rules/README.md) is a separate measurement of the stuck check on public labelled runs. It does not use this harness, calls no model and costs nothing.
+
 ## Not yet
 
 - Re-pricing each run with the twosystems price table, and counting worker calls per model from the transcripts.

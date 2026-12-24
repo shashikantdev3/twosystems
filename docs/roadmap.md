@@ -2,6 +2,8 @@
 
 twosystems is built in short sprints, each about one week at an evenings-and-weekends pace. Every sprint ends with a review against its exit checks before anything is merged or published. Sprint lengths are targets, not promises.
 
+**Feature work stopped on 25 December 2026**, because the stuck rules are not shown to be better than counting steps ([measurement](stuck-check-measured.md)). The rest of this page is the plan as it stood on that day.
+
 **Current sprint:** the task meter and billed-cost benchmark (below, before Sprint 4), built up to the pilot. The code of Sprints 0 to 3 is built. The Claude Code plugin is out at 0.1.0-alpha.4; npm and PyPI still have 0.1.0-alpha.3. Still open from them: about 300 labelled moments, and the fitted thresholds that need them. Parts of Sprint 5 are built early.
 
 The two long poles are labelling real sessions for calibration and collecting enough real usage for the verified receipt. Both start early and run in the background from Sprint 2 onwards.
