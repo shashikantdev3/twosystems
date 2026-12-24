@@ -12,6 +12,8 @@ export interface World {
   files: Map<string, string>;
   clock: MockClock;
   statuses: string[];
+  /** The plugin's status line now; undefined when cleared. */
+  status: string | undefined;
   toasts: string[];
   submitted: string[];
   filled: string[];
@@ -77,6 +79,7 @@ export function world(
     files,
     clock: mock.clock(on, { now: START }),
     statuses: [],
+    status: undefined,
     toasts: [],
     submitted: [],
     filled: [],
@@ -128,6 +131,7 @@ export function world(
   on("command.register", ($, e) => ({ value: { command: e.name } }));
   on("ui.status", ($, e) => {
     if (e.text !== undefined) w.statuses.push(e.text);
+    w.status = e.text;
     return { value: undefined };
   });
   on("ui.toast", ($, e) => {

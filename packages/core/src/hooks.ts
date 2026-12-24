@@ -5,6 +5,8 @@
 //   from the --event flag in the hook configuration.
 // Part of twosystems, created by Shashikant.
 import { open, stat } from "node:fs/promises";
+import type { Agent } from "./model.js";
+import { ASKING_MODES } from "./notice.js";
 import { isEditTool, toolCommand, toolFiles } from "./observations.js";
 
 export { isEditTool };
@@ -37,6 +39,8 @@ export interface HookInput {
   at: number;
   /** The project folder, used to link a /clear (which starts a new session) to the suggestion before it. */
   cwd?: string;
+  /** The permission mode, when the agent says (Claude Code and Codex do). */
+  permissionMode?: string;
   prompt?: string;
   toolName?: string;
   toolUseId?: string;
@@ -136,6 +140,8 @@ export function parseHookPayload(payload: unknown, eventFlag: string | undefined
   const input: HookInput = { style, promptNotesShown, event, rawEvent, session, at: timeOf(p["timestamp"], now) };
   const cwd = str(p["cwd"]);
   if (cwd !== undefined) input.cwd = cwd;
+  const mode = str(p["permission_mode"]);
+  if (mode !== undefined) input.permissionMode = mode;
 
   const prompt = str(p["prompt"]);
   if (prompt !== undefined) input.prompt = prompt;
@@ -175,6 +181,17 @@ export function parseHookPayload(payload: unknown, eventFlag: string | undefined
 export type HookOutput = Record<string, unknown>;
 
 /**
+ * True when an "ask" before a tool call reaches the user as a question. Codex
+ * does not support it: it reports the hook as failed and carries on. In Claude
+ * Code it depends on the permission mode: don't-ask mode denies the call. An
+ * agent that names no mode is taken to ask.
+ */
+export function canAsk(agent: Agent, input: HookInput): boolean {
+  if (agent === "codex") return false;
+  return input.permissionMode === undefined || ASKING_MODES.has(input.permissionMode);
+}
+
+/**
  * Reply that asks the user before the next tool call. Used by the stuck check.
  * The agent shows the reason and lets the user allow or stop the call.
  */
@@ -187,8 +204,8 @@ export function askBeforeTool(input: HookInput, reason: string): HookOutput {
 
 /**
  * Reply that shows a note to the user without blocking anything. Used by the
- * fresh-start check. The Copilot CLI ignores replies to prompt hooks, so there
- * the note is not shown.
+ * fresh-start check and the stuck notice. The Copilot CLI ignores replies to
+ * prompt hooks, so there the note is not shown.
  */
 export function showNote(input: HookInput, message: string): HookOutput {
   return input.style === "camel" ? {} : { systemMessage: message };

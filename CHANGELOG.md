@@ -6,6 +6,31 @@ All notable changes to twosystems are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **A stuck notice where nothing asks** (decision 0010). In auto, don't-ask and bypass modes, and where the permission mode is not known, the Claude Code plugin shows a status line entry and one short message when the agent seems stuck. It runs beside the step and never stops or delays it, speaks once per loop, and has its own setting (`stuck_notice`, on by default). It is recorded with the reason `notice`, `notice_holdout` or `notice_not_shown`, takes part in the holdout, and is never counted as taken or declined.
+- The receipt says when suggestions cost more than they saved, and how many suggestions were only a notice.
+- [docs/verified-saving.md](docs/verified-saving.md): how the verified saving is measured, how often it is wrong in simulation, and what it cannot tell you.
+- Claude Opus 5.6 and Claude Sonnet 5.6 in the price table (checked on 25 December 2026). `twosystems tasks` and `/twosystems` name the models they have no price for.
+
+### Changed
+
+- **The verified saving is in dollars at API prices, after our own cost** (decision 0011). It was in raw tokens, left subagents out, and only printed our own cost next to it. When a request has no known price the figure falls back to tokens and names the model. Figures from earlier versions are not comparable.
+- Its 95% interval comes from drawing the holdout again on the recorded costs. In simulations with no effect and one in ten held back, the earlier bootstrap interval reported a cost increase in 9 to 12% of runs, where 2.5% is right.
+- `twosystems moments` keeps stuck moments from every permission mode, so there are more to label.
+
+### Fixed
+
+- **The hook command could block a step.** It sent "ask" in every permission mode, and Claude Code's don't-ask mode denies a call that would prompt. It now asks only in the modes with a dialog and shows a note in the others.
+- **The Codex stuck check never reached the user**, because Codex hooks do not support "ask". It now shows a note. Still not tried in a live Codex session.
+- A stuck question in the Claude Code plugin is logged when it is asked, not when it is settled. A reload or a crash while the dialog was up used to drop it from one side of the holdout comparison.
+- Compactions, which Claude Code reports without a model, are priced as the conversation's own model instead of being left out of a task's cost.
+- The README and architecture page said System 2 can be switched on. It is not built; they now say so. The roadmap said alpha.4 was on npm and PyPI; both have alpha.3.
+
+### Removed
+
+- `bootstrapSaving` from the npm package. `holdoutSaving` takes its place.
+
 ## [0.1.0-alpha.4] - 2026-12-12
 
 npm `twosystems` 0.1.0-alpha.4, PyPI `twosystems` 0.1.0a4 and the Claude Code plugin 0.1.0-alpha.4: the task meter, and fewer false alarms with rules only.

@@ -3,7 +3,16 @@
 // check ran, questions waiting for an answer, and this session's totals.
 // It lives in the module, so a reload of the plugin starts it afresh.
 // Part of twosystems, created by Shashikant.
-import { type Observation, type TaskReason, type TwoSystemsEvent, type UserActionKind, rememberIn } from "../core/portable.js";
+import {
+  type Observation,
+  type StuckLoop,
+  type TaskReason,
+  type TwoSystemsEvent,
+  type UserActionKind,
+  normalizeCommand,
+  rememberIn,
+  stuckLoop,
+} from "../core/portable.js";
 
 /** Tool calls between two model checks for stuck in one loop, as in the hook command. */
 export const STUCK_CHECK_EVERY = 5;
@@ -19,12 +28,22 @@ export interface Loop {
   lastStuckCheckAt?: number;
   /** A stuck check is running for this loop, so a parallel call does not start another. */
   checking: boolean;
+  /** Keys of the loops a notice was already due for (`stuckLoop`), until a file changes or a new prompt comes. */
+  noticed: string[];
+}
+
+/** A loop of failures a notice is about, while it is judged or shown, until the agent gets past it. */
+export interface Watch extends StuckLoop {
+  /** The agent loop it happens in: the main conversation or a subagent. */
+  agent: string;
+  over: boolean;
 }
 
 /**
  * A stuck question handed to Claude Code, waiting for the tool call's outcome.
- * Its decision record waits too: it is written as shown only once Claude Code
- * says its permission dialog appeared.
+ * Its decision is already in the log as not shown, so a reload or a crash
+ * before the answer cannot drop it from the comparison with the held-back
+ * moments. The record is corrected once Claude Code says its dialog appeared.
  */
 export interface PendingAsk {
   decisionId: string;
@@ -34,6 +53,8 @@ export interface PendingAsk {
   /** The call's input as `stableJson` writes it, to tell parallel calls of one tool apart. */
   input: string;
   event: TwoSystemsEvent & { type: "decision" };
+  /** The reason the record carries once the question was shown, if any. */
+  reason?: string;
   shown: boolean;
 }
 
@@ -62,6 +83,8 @@ export interface Activity {
   checks: number;
   costUsd: number;
   asked: number;
+  /** Stuck notices, where there is no dialog to ask in. */
+  noticed: number;
   shown: number;
 }
 
@@ -79,16 +102,21 @@ export interface CurrentTask {
 }
 
 const MAIN = "main";
-const none = (): Activity => ({ checks: 0, costUsd: 0, asked: 0, shown: 0 });
+const none = (): Activity => ({ checks: 0, costUsd: 0, asked: 0, noticed: 0, shown: 0 });
 
 export class Tracker {
   private readonly loops = new Map<string, Loop>();
+  private readonly watches = new Set<Watch>();
+  /** The stuck notice on the status line. */
+  notice: { watch: Watch; text: string } | null = null;
   readonly pendingAsks = new Map<string, PendingAsk>();
   followUp: FollowUp | null = null;
   /** Context size before a fresh start the user took, and after it once known, to report the difference once. */
   beforeFreshStart: { tokens: number; action: "clear" | "compact"; after?: number } | null = null;
   /** Size of the context window, once the session has said. */
   contextWindow: number | undefined;
+  /** The model of the main conversation's latest request. */
+  model: string | undefined;
   /** Context size when the last fresh-start check ran, so a growing chat is not checked every turn. */
   lastFreshStartTokens = 0;
   /** This session's totals. */
@@ -128,7 +156,7 @@ export class Tracker {
     const key = agentId ?? MAIN;
     let loop = this.loops.get(key);
     if (loop === undefined) {
-      loop = { observations: [], toolCalls: 0, checking: false };
+      loop = { observations: [], toolCalls: 0, checking: false, noticed: [] };
       this.loops.set(key, loop);
       if (this.loops.size > MAX_LOOPS) {
         for (const old of this.loops.keys()) {
@@ -150,7 +178,49 @@ export class Tracker {
   }
 
   remember(agentId: string | undefined, observation: Observation): void {
-    rememberIn(this.loop(agentId).observations, observation);
+    const loop = this.loop(agentId);
+    rememberIn(loop.observations, observation);
+    const key = this.key(agentId);
+    if (observation.kind === "prompt" || (observation.kind === "tool" && (observation.files ?? []).length > 0)) {
+      // A new prompt or a changed file is a new attempt: the same error after it is worth a new notice.
+      loop.noticed = [];
+      this.endWatches(key);
+    } else if (observation.kind === "tool" && observation.ok) {
+      const command = normalizeCommand(observation.command ?? "");
+      this.endWatches(key, (w) => w.calls.some((c) => c.tool === observation.tool && (c.command ?? "") === command));
+    }
+  }
+
+  /** Watch the loop in the evidence, so a notice about it comes down (or never goes up) once the agent is past it. */
+  watch(agentId: string | undefined, evidence: readonly Observation[]): Watch {
+    const watch: Watch = { ...stuckLoop(evidence), agent: this.key(agentId), over: false };
+    this.watches.add(watch);
+    return watch;
+  }
+
+  /** Stop watching: every watch of an agent loop, or those `which` picks. */
+  endWatches(agent: string, which: (watch: Watch) => boolean = () => true): void {
+    for (const watch of this.watches) {
+      if (watch.agent !== agent || !which(watch)) continue;
+      watch.over = true;
+      this.watches.delete(watch);
+    }
+  }
+
+  /** Put a notice up, unless the agent got past its failures while they were judged. */
+  showNotice(watch: Watch, text: string): boolean {
+    if (watch.over) return false;
+    this.notice = { watch, text };
+    this.totals.noticed += 1;
+    this.sinceLine.noticed += 1;
+    return true;
+  }
+
+  /** Take the notice down when the agent is past its failures. True when it came down. */
+  noticeEnded(): boolean {
+    if (this.notice === null || !this.notice.watch.over) return false;
+    this.notice = null;
+    return true;
   }
 
   /** The last context size the main conversation reported, or 0. */
@@ -162,15 +232,18 @@ export class Tracker {
   /**
    * Claim the stuck check for a loop if it is due. Only tool calls after the
    * last check count as evidence, so an allowed step is not asked about again
-   * on the same old failures. Returns the evidence, or null when not due.
+   * on the same old failures. For a notice, failures it was already due for are
+   * not judged again. Returns the evidence, or null when not due.
    */
-  claimStuckCheck(agentId: string | undefined): Observation[] | null {
+  claimStuckCheck(agentId: string | undefined, notice = false): Observation[] | null {
     const loop = this.loop(agentId);
     const due = loop.lastStuckCheck === undefined || loop.toolCalls - loop.lastStuckCheck >= STUCK_CHECK_EVERY;
     if (!due || loop.checking || [...this.pendingAsks.values()].some((p) => p.loop === this.key(agentId))) return null;
-    loop.checking = true;
     const since = loop.lastStuckCheckAt;
-    return loop.observations.filter((o) => o.kind !== "tool" || since === undefined || o.at > since);
+    const evidence = loop.observations.filter((o) => o.kind !== "tool" || since === undefined || o.at > since);
+    if (notice && loop.noticed.length > 0 && loop.noticed.includes(stuckLoop(evidence).key)) return null;
+    loop.checking = true;
+    return evidence;
   }
 
   /** Finish a claimed check; `decided` is false when no signal fired and no record was made. */
@@ -222,6 +295,7 @@ export class Tracker {
   /** The main conversation was cleared: forget it, keep the session's totals. The next prompt starts a task. */
   cleared(reason: "clear" | "resume" = "clear"): void {
     this.loops.delete(MAIN);
+    this.endWatches(MAIN);
     this.lastFreshStartTokens = 0;
     this.task = null;
     this.nextTaskReason = reason === "clear" ? "clear" : "first_prompt";
@@ -233,8 +307,8 @@ export class Tracker {
     this.lastFreshStartTokens = 0;
   }
 
-  countCheck(costUsd: number | undefined): void {
-    for (const activity of [this.totals, this.sinceLine]) {
+  countCheck(costUsd: number | undefined, line = true): void {
+    for (const activity of line ? [this.totals, this.sinceLine] : [this.totals]) {
       activity.checks += 1;
       if (costUsd !== undefined) activity.costUsd += costUsd;
     }

@@ -12,7 +12,7 @@ twosystems is created and maintained by Shashikant ([@shashikantdev3](https://gi
 
 - **Honest numbers.** Never present an estimate as a measured saving. Label estimates as estimates.
 - **Never spend the user's plan silently.** Anything that calls a model must respect the cost rule in the architecture document.
-- **Privacy first.** Nothing leaves the user's machine except the short, redacted summary sent to the configured decision model and, if the user switches it on, to System 2.
+- **Privacy first.** Nothing leaves the user's machine except the short, redacted summary sent to the configured decision model (and to System 2, if it is ever built and the user switches it on).
 - **Fail silent.** If twosystems cannot decide, it does nothing and records the moment as not evaluated.
 
 ## Development setup

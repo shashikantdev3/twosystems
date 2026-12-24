@@ -12,12 +12,14 @@ import {
   type HookOutput,
   type TranscriptUsage,
   askBeforeTool,
+  canAsk,
   lastTranscriptUsage,
   parseHookPayload,
   showNote,
 } from "./hooks.js";
 import type { LoadedLock } from "./lock.js";
-import { freshStartMessage, stuckMessage } from "./messages.js";
+import { freshStartMessage, stuckMessage, stuckNotice } from "./messages.js";
+import { markNotice } from "./notice.js";
 import { evaluate, sessionToken } from "./pipeline.js";
 import {
   type SessionNotes,
@@ -27,7 +29,7 @@ import {
   takePendingClear,
   updateNotes,
 } from "./sessions.js";
-import type { Observation, SignalName } from "./signals.js";
+import { type Observation, stuckLoop } from "./signals.js";
 
 export { freshStartMessage, stuckMessage } from "./messages.js";
 
@@ -206,6 +208,7 @@ export async function handleHook(payload: unknown, eventFlag: string | undefined
         delete notes.cacheHint;
         delete notes.lastStuckCheck;
         delete notes.lastStuckCheckAt;
+        delete notes.noticed;
         return { observations: [...notes.observations], hint };
       });
       // A suggestion nobody can see must not be made, counted or paid for. The
@@ -236,17 +239,21 @@ export async function handleHook(payload: unknown, eventFlag: string | undefined
       break;
     }
     case "pre_tool": {
+      // Where an "ask" would not reach the user, a stuck suggestion is a notice.
+      const notice = !canAsk(agent, input);
       // Claim the check under the lock first, so two hooks of the same session
       // running at once never both pay for a model call.
       const { result: claim } = await update((notes) => {
         const due = notes.lastStuckCheck === undefined || notes.toolCalls - notes.lastStuckCheck >= STUCK_CHECK_EVERY;
         const busy = notes.stuckCheckClaimedAt !== undefined && ctx.now - notes.stuckCheckClaimedAt < CLAIM_EXPIRES_MS;
         if (!due || busy || notes.pendingAsk !== undefined) return null;
-        notes.stuckCheckClaimedAt = ctx.now;
         // Only tool calls after the last check count as evidence, so an allowed step
         // is not questioned again on the same old failures.
         const since = notes.lastStuckCheckAt;
-        return notes.observations.filter((o) => o.kind !== "tool" || since === undefined || o.at > since);
+        const evidence = notes.observations.filter((o) => o.kind !== "tool" || since === undefined || o.at > since);
+        if (notice && notes.noticed?.includes(stuckLoop(evidence).key)) return null;
+        notes.stuckCheckClaimedAt = ctx.now;
+        return evidence;
       });
       if (claim === null) break;
       const evaluation = await evaluate({ ...common, name: "stuck", observations: claim, cacheTtlSeconds: cacheTtlFor(config, agent) });
@@ -256,13 +263,19 @@ export async function handleHook(payload: unknown, eventFlag: string | undefined
         if (decision === undefined) return;
         notes.lastStuckCheck = notes.toolCalls;
         notes.lastStuckCheckAt = input.at;
-        if (evaluation.show !== undefined) {
+        if (notice) {
+          // Held back on purpose counts too: one coin flip per loop.
+          if (decision.decision.band === "act") notes.noticed = [...(notes.noticed ?? []), stuckLoop(claim).key];
+        } else if (evaluation.show !== undefined) {
           notes.pendingAsk = { decisionId: decision.id, at: input.at, ...(input.toolUseId ? { toolUseId: input.toolUseId } : {}) };
         }
       });
       if (decision === undefined) break;
+      if (evaluation.show !== undefined) {
+        output = notice ? showNote(input, stuckNotice(evaluation.signals)) : askBeforeTool(input, stuckMessage(evaluation.signals));
+      }
+      if (notice) markNotice(decision.decision, Object.keys(output).length > 0);
       events.push(decision);
-      if (evaluation.show !== undefined) output = askBeforeTool(input, stuckMessage(evaluation.signals));
       break;
     }
     case "post_tool":
@@ -283,6 +296,8 @@ export async function handleHook(payload: unknown, eventFlag: string | undefined
           ...(input.files !== undefined ? { files: input.files } : {}),
         });
         notes.toolCalls += 1;
+        // A changed file is a new attempt: the same error after it is worth a new notice.
+        if ((input.files ?? []).length > 0) delete notes.noticed;
         // A rough guess at what the call added to the conversation, used only when the agent reports no sizes.
         notes.estimatedTokens += 200 + ((input.command?.length ?? 0) + (input.error?.length ?? 0)) / 4;
       });

@@ -9,6 +9,7 @@ import {
   freshStartSignals,
   normalizeCommand,
   promptOverlap,
+  stuckLoop,
   stuckSignals,
 } from "../src/signals.js";
 
@@ -126,4 +127,22 @@ test("a follow-up prompt on the same topic inside the cache lifetime only report
 test("short prompts are not judged for topic changes", () => {
   const signals = freshStartSignals({ observations: session(50_000, 200_000), prompt: "ok continue", now: T0 + 60_000, cacheTtlSeconds: 300 });
   assert.deepEqual(signals, []);
+});
+
+test("a stuck loop keeps its key while the same error comes back, and names the calls that fail", () => {
+  const a = stuckLoop([...failing(2, "npm test", "TypeError: x is not a function at /w/a.ts:1"), ...failing(1, "npm  run check", "TypeError: x is not a function at /w/b.ts:9", 5)]);
+  const b = stuckLoop(failing(4, "npm test", "TypeError: x is not a function at /w/c.ts:3"));
+  assert.equal(a.key, b.key);
+  assert.match(a.key, /^[0-9a-f]{16}$/);
+  assert.deepEqual(a.calls.map((c) => c.command), ["npm test", "npm test", "npm run check"]);
+  assert.notEqual(a.key, stuckLoop(failing(3, "npm test", "SyntaxError: unexpected token")).key);
+  // Other failures in between do not belong to the loop.
+  const mixed = stuckLoop([...failing(3, "npm test", "TypeError: x is not a function"), ...failing(1, "cat notes.md", "No such file", 5)]);
+  assert.ok(mixed.calls.every((c) => c.command === "npm test"));
+});
+
+test("many steps without a repeated failure are one loop with no failing calls", () => {
+  const reads: Observation[] = Array.from({ length: 12 }, (_, i) => ({ kind: "tool" as const, at: T0 + i, tool: "read", ok: true }));
+  assert.deepEqual(stuckLoop(reads).calls, []);
+  assert.equal(stuckLoop(reads).key, stuckLoop(reads.slice(1)).key);
 });

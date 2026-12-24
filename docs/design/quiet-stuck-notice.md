@@ -1,6 +1,6 @@
 # Design note: a quiet stuck notice where no dialog is shown
 
-**Status:** proposed, 12 December 2026. Not built.
+**Status:** proposed 12 December 2026, built 25 December 2026. [Decision 0010](../decisions/0010-stuck-notice-where-nothing-asks.md) says what was built; the rest of this note is the proposal as written.
 
 ## Problem
 
@@ -23,9 +23,9 @@ When the check is confident in one of those modes, show a notice and change noth
 
 ## Open questions
 
-- Can a plugin tell "someone is watching" from "a surface is attached"? If not, notices will be recorded as shown when nobody saw them.
-- Where an organization manages Claude Code, the permission mode is not reported to a plugin a person installs. A notice is harmless there, so it could show even when the mode is unknown. The dialog must not.
-- Should a setting turn the notice off by itself?
+- Can a plugin tell "someone is watching" from "a surface is attached"? If not, notices will be recorded as shown when nobody saw them. **Answer:** no, it cannot.
+- Where an organization manages Claude Code, the permission mode is not reported to a plugin a person installs. A notice is harmless there, so it could show even when the mode is unknown. The dialog must not. **Answer:** built that way.
+- Should a setting turn the notice off by itself? **Answer:** yes, `stuck_notice`.
 
 ## Not proposed
 

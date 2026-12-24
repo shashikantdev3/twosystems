@@ -1,6 +1,6 @@
 # 0003: Verified savings come from a randomized holdout
 
-**Status:** Accepted, 18 October 2026
+**Status:** Accepted, 18 October 2026. The bootstrap interval is replaced by [decision 0011](0011-verified-saving-in-dollars.md).
 
 ## Context
 

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { askBeforeTool, eventKind, isEditTool, lastTranscriptUsage, parseHookPayload, showNote } from "../src/hooks.js";
+import { askBeforeTool, canAsk, eventKind, isEditTool, lastTranscriptUsage, parseHookPayload, showNote } from "../src/hooks.js";
 
 const NOW = Date.parse("2026-10-19T10:00:00Z");
 
@@ -179,4 +179,16 @@ test("a transcript path that is not a plain file is ignored without blocking", a
   execFileSync("mkfifo", [fifo]);
   assert.equal(await lastTranscriptUsage(fifo), null);
   assert.equal(await lastTranscriptUsage(dir), null);
+});
+
+test("an ask is used only where it reaches the user as a question", () => {
+  const input = (mode?: string) => {
+    const parsed = parseHookPayload({ session_id: "s", hook_event_name: "PreToolUse", ...(mode ? { permission_mode: mode } : {}) }, undefined, NOW);
+    assert.ok(parsed);
+    return parsed;
+  };
+  for (const mode of ["default", "acceptEdits", "plan", undefined]) assert.equal(canAsk("claude-code", input(mode)), true);
+  for (const mode of ["auto", "dontAsk", "bypassPermissions", "a-new-mode"]) assert.equal(canAsk("claude-code", input(mode)), false);
+  assert.equal(canAsk("codex", input("default")), false);
+  assert.equal(canAsk("copilot", input()), true);
 });

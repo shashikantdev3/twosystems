@@ -150,6 +150,11 @@ async function runHook(args: string[]): Promise<number> {
   return 0;
 }
 
+/** Claude Code on a Claude plan writes the cache for an hour; with an API key, for five minutes. */
+function cacheWriteOf(config: Config): CacheWrite {
+  return cacheTtlFor(config, "claude-code") >= 3600 ? "1h" : "5m";
+}
+
 async function runReceipt(args: string[]): Promise<number> {
   const { values } = parseArgs({ args, options: { days: { type: "string" }, json: { type: "boolean" } } });
   const config = readConfig();
@@ -160,7 +165,10 @@ async function runReceipt(args: string[]): Promise<number> {
   }
   const { events, problems } = await readEventLog(config);
   const since = days === undefined ? -Infinity : Date.now() - days * 86_400_000;
-  const receipt = buildReceipt(events.filter((e) => Date.parse(e.ts) >= since));
+  const receipt = buildReceipt(
+    events.filter((e) => Date.parse(e.ts) >= since),
+    { cacheWrite: cacheWriteOf(config) },
+  );
   if (values.json) process.stdout.write(`${JSON.stringify(receipt, null, 2)}\n`);
   else process.stdout.write(`${formatReceipt(receipt, days)}\n`);
   if (problems.length > 0) process.stderr.write(`Skipped ${problems.length} unreadable line(s) in the event log under ${config.home}.\n`);
@@ -182,8 +190,7 @@ async function runTasks(args: string[]): Promise<number> {
     process.stderr.write("--cache must be 5m or 1h\n");
     return 2;
   }
-  // Claude Code on a Claude plan writes the cache for an hour; with an API key, for five minutes.
-  const cacheWrite: CacheWrite = (values.cache as CacheWrite | undefined) ?? (cacheTtlFor(config, "claude-code") >= 3600 ? "1h" : "5m");
+  const cacheWrite: CacheWrite = (values.cache as CacheWrite | undefined) ?? cacheWriteOf(config);
   const { events, problems } = await readEventLog(config);
   const since = days === undefined ? -Infinity : Date.now() - days * 86_400_000;
   const tasks = summarizeTasks(events, { cacheWrite }).filter(

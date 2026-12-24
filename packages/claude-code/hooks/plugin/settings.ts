@@ -24,6 +24,7 @@ export interface Settings {
   falseAlarmBudget: FalseAlarmBudget;
   cacheTtlSeconds: number;
   holdNewTaskPrompts: boolean;
+  stuckNotice: boolean;
   receiptLine: boolean;
   timeoutMs: number;
 }
@@ -54,6 +55,7 @@ export function readSettings(options: Readonly<Record<string, unknown>>, envKey:
     falseAlarmBudget: budget === "medium" || budget === "high" ? budget : "low",
     cacheTtlSeconds: text(options["cache_minutes"]) === "5" ? 300 : 3600,
     holdNewTaskPrompts: options["hold_new_task_prompts"] !== false,
+    stuckNotice: options["stuck_notice"] !== false,
     receiptLine: options["receipt_line"] !== false,
     timeoutMs: number(options["timeout_ms"], 5000, 500, 8000),
   };
