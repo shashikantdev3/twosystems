@@ -33,14 +33,14 @@ Every decision passes through the same layers. Most turns stop at layer 2 and co
 | 2 | Signals | Turn events into cheap facts: repeated commands and errors, files changed, test results, context size, idle time | No |
 | 3 | System 1 | When signals look suspicious, ask a decision model a typed question about a short summary of the session | Yes, a small decision model |
 | 4 | Calibration | Map probabilities to bands (act, unsure, silent) with a bounded false-alarm rate, using thresholds from `decisions.lock` | No (fitted offline) |
-| 5 | System 2 | For the unsure band only, if enabled: ask a larger model | Optional, off by default |
+| 5 | System 2 (not built) | For the unsure band only, if enabled: ask a larger model. Today the unsure band stays silent | Optional, off by default |
 | 6 | Human | Show the suggestion with buttons; the user decides | No |
 | 7 | Record | Append the decision, the user's choice and usage before and after to the local event log | No |
-| 8 | Receipt | Turn the log into estimated, recovery and verified figures | No |
+| 8 | Receipt | Turn the log into our own cost, an estimate and a verified figure ([method](verified-saving.md)); recovery cost is planned | No |
 
 ## Cost rule
 
-The watchman must never cost more than it saves. Rules run locally. System 1 runs only on suspicious moments and never draws on the user's Claude or Copilot plan. System 2 is off by default. Suggestions are shown in the interface and add nothing to the agent's context. The receipt subtracts our own cost.
+The watchman must never cost more than it saves. Rules run locally. System 1 runs only on suspicious moments and never draws on the user's Claude or Copilot plan. System 2, once built, is off by default. Suggestions are shown in the interface and add nothing to the agent's context. The receipt takes our own cost off the verified saving.
 
 ## Contracts
 
@@ -54,8 +54,8 @@ Both languages validate these files: the TypeScript core with ajv, the Python pa
 
 ## Adapters
 
-- **Claude Code plugin.** Runs inside Claude Code as a mod (no Node), with a copy of the portable core (`packages/core/src/portable.ts` and what it imports). It reads exact usage for every request, asks through Claude Code's own permission dialog when the agent seems stuck, draws the fresh-start band above the prompt, and adds a receipt line under answers where it did something. It writes one event file per session in `~/.twosystems/events.d/`, because a mod cannot append to a shared file. Receipts here can be verified. See [decision 0006](decisions/0006-claude-code-plugin-as-a-mod.md).
-- **Hook command.** `twosystems hook`, called by agent hook systems with JSON on standard input: Claude Code, GitHub Copilot (VS Code agent hooks and the Copilot CLI) and Codex. It reads both payload styles in use, keeps short redacted session notes between calls, asks before the next tool call when the agent seems stuck, and shows a note when a fresh start would help. It always answers with valid JSON and exit code 0. See [decision 0005](decisions/0005-hook-command-and-session-notes.md).
+- **Claude Code plugin.** Runs inside Claude Code as a mod (no Node), with a copy of the portable core (`packages/core/src/portable.ts` and what it imports). It reads exact usage for every request, asks through Claude Code's own permission dialog when the agent seems stuck (or shows a notice where there is no dialog, [decision 0010](decisions/0010-stuck-notice-where-nothing-asks.md)), draws the fresh-start band above the prompt, and adds a receipt line under answers where it did something. It writes one event file per session in `~/.twosystems/events.d/`, because a mod cannot append to a shared file. A stuck question is logged as not shown when it is asked and corrected in place once the dialog appears, so a reload or a crash cannot drop it from one side of the comparison. Receipts here can be verified. See [decision 0006](decisions/0006-claude-code-plugin-as-a-mod.md).
+- **Hook command.** `twosystems hook`, called by agent hook systems with JSON on standard input: Claude Code, GitHub Copilot (VS Code agent hooks and the Copilot CLI) and Codex. It reads both payload styles in use, keeps short redacted session notes between calls, asks before the next tool call when the agent seems stuck (a notice for Codex and in Claude Code modes without a dialog), and shows a note when a fresh start would help. It always answers with valid JSON and exit code 0. See [decision 0005](decisions/0005-hook-command-and-session-notes.md).
 - **VS Code extension.** Installs the hook file with the user's consent, keeps keys in VS Code secret storage, and shows the counter, buttons and receipt. GitHub Copilot does not give hooks or extensions exact token counts, so Copilot receipts are estimates.
 
 ## Failure behaviour
@@ -64,4 +64,4 @@ Suggestions are advice. If a decision model times out, a key is missing or the m
 
 ## Privacy
 
-Calibration adds one local file, `moments.jsonl`, with redacted summaries of past moments; it is read from and written to the user's own machine only, and nothing leaves it unless the user scores moments with a remote decision model, which then receives each moment's summary just as a live check would send it. Otherwise, only the short summary sent to System 1 leaves the machine, after a redaction pass for secrets, and the same summary goes to System 2 if the user switches it on. A local decision model or the rules engine, with System 2 off, keeps everything on the machine. Event logs and session notes stay local; session notes hold redacted, shortened text and are deleted after seven days. The Claude Code plugin keeps its recent observations in memory only.
+Calibration adds one local file, `moments.jsonl`, with redacted summaries of past moments; it is read from and written to the user's own machine only, and nothing leaves it unless the user scores moments with a remote decision model, which then receives each moment's summary just as a live check would send it. Otherwise, only the short summary sent to System 1 leaves the machine, after a redaction pass for secrets. A local decision model or the rules engine keeps everything on the machine. Event logs and session notes stay local; session notes hold redacted, shortened text and are deleted after seven days. The Claude Code plugin keeps its recent observations in memory only.

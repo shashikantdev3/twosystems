@@ -1,6 +1,6 @@
 # 0002: System 2 is off by default
 
-**Status:** Accepted, 18 October 2026
+**Status:** Accepted, 18 October 2026. System 2 is not built yet (December 2026).
 
 ## Context
 

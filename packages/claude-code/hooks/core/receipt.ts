@@ -1,9 +1,12 @@
 // Receipt maths: what twosystems did, what it cost, and what it saved.
 // Three figures, never mixed up: our own cost (exact), an estimate (labelled as
 // one), and a verified figure from the random holdout that is shown only when
-// its confidence interval clears zero.
+// its confidence interval clears zero. The method is written down in
+// docs/verified-saving.md.
 // Part of twosystems, created by Shashikant.
 import type { Band, TwoSystemsEvent, Usage } from "./model.js";
+import { NOTICE_REASONS } from "./notice.js";
+import { type TaskOptions, requestCost, withModels } from "./tasks.js";
 
 type DecisionEvent = TwoSystemsEvent & { type: "decision" };
 type UsageEvent = TwoSystemsEvent & { type: "usage" };
@@ -14,8 +17,8 @@ export const RECEIPT_RULES = {
   minPerGroup: 20,
   /** How long after a moment its usage counts towards the outcome. */
   windowMinutes: 60,
-  /** Bootstrap resamples for the confidence interval. */
-  resamples: 2000,
+  /** How many times the holdout's coin flips are drawn again for the confidence interval. */
+  redraws: 2000,
   /** Requests after an accepted suggestion that the estimate counts at most. */
   maxRequestsCounted: 50,
 } as const;
@@ -31,8 +34,10 @@ export interface Receipt {
   decisions: {
     total: number;
     byBand: Record<Band, number>;
-    /** Suggestions the user saw. */
+    /** Suggestions the user saw, notices included. */
     shown: number;
+    /** Stuck suggestions among them that were only a notice, with nothing to answer (decision 0010). */
+    notices: number;
     /** Suggestions due to be shown whose moment passed before they could appear. */
     notShown: number;
     /** Moments where a suggestion was due but held back on purpose. */
@@ -45,7 +50,20 @@ export interface Receipt {
   estimatedTokensSaved: number;
   verified:
     | { status: "not_enough_data"; shown: number; heldOut: number; needed: number }
-    | { status: "no_clear_effect" | "verified"; unit: "usd" | "tokens"; perMoment: Interval; shown: number; heldOut: number };
+    | {
+        /** `verified`: the whole interval is above zero. `costs_more`: all of it is below zero. */
+        status: "no_clear_effect" | "verified" | "costs_more";
+        /** `usd` at API prices, or `tokens` when a request in the comparison has no known price. */
+        unit: "usd" | "tokens";
+        /** Saved per suggestion chosen to be shown. In `usd` our own cost is already taken off. */
+        perMoment: Interval;
+        /** Our own cost per suggestion chosen to be shown, taken off `perMoment` when it is in `usd`. */
+        ownCostUsd: number;
+        /** The models with no known price that put the figure in tokens. */
+        unpriced: string[];
+        shown: number;
+        heldOut: number;
+      };
 }
 
 function ms(ts: string): number {
@@ -83,8 +101,8 @@ function firstAfter(series: readonly UsageEvent[], at: number): number {
   return lo;
 }
 
-function mean(values: readonly number[]): number {
-  return values.reduce((a, b) => a + b, 0) / values.length;
+function sumOf(values: readonly number[]): number {
+  return values.reduce((a, b) => a + b, 0);
 }
 
 function percentile(sorted: readonly number[], p: number): number {
@@ -97,24 +115,49 @@ function percentile(sorted: readonly number[], p: number): number {
 }
 
 /**
- * Difference in means, control minus treated, with a 95% percentile bootstrap
- * interval. Positive means the treated group used less.
+ * What the shown moments saved: the mean of the held-back ones minus the mean of
+ * the shown ones, with a 95% interval. Positive means the shown ones used less.
+ *
+ * The interval rests on the one thing known to be random: which moments were
+ * held back. The coin flips are drawn again many times, keeping the group sizes,
+ * and the interval holds every constant saving those draws cannot tell apart
+ * from what was seen (a randomization test, inverted). A bootstrap of the two
+ * means is not used, because the held-back group is small and costs are skewed:
+ * simulated with no effect and a 10% holdout, it reported a cost increase in 9
+ * to 12% of runs, where 2.5% is right.
  */
-export function bootstrapSaving(
-  control: readonly number[],
-  treated: readonly number[],
-  resamples: number = RECEIPT_RULES.resamples,
-  random: () => number = seededRandom(control.length * 7919 + treated.length),
+export function holdoutSaving(
+  heldBack: readonly number[],
+  shown: readonly number[],
+  redraws: number = RECEIPT_RULES.redraws,
+  random: () => number = seededRandom(heldBack.length * 7919 + shown.length),
 ): Interval {
-  const pick = (values: readonly number[]) => {
-    let sum = 0;
-    for (let i = 0; i < values.length; i += 1) sum += values[Math.floor(random() * values.length)] ?? 0;
-    return sum / values.length;
-  };
-  const diffs: number[] = [];
-  for (let r = 0; r < resamples; r += 1) diffs.push(pick(control) - pick(treated));
-  diffs.sort((a, b) => a - b);
-  return { mean: mean(control) - mean(treated), low: percentile(diffs, 0.025), high: percentile(diffs, 0.975) };
+  const values = [...heldBack, ...shown];
+  const held = heldBack.length;
+  const total = sumOf(values);
+  const difference = (heldSum: number) => heldSum / held - (total - heldSum) / shown.length;
+  const mean = difference(sumOf(heldBack));
+  const order = values.map((_, i) => i);
+  const savings: number[] = [];
+  for (let r = 0; r < redraws; r += 1) {
+    let heldSum = 0;
+    let swapped = 0; // moments drawn as held back that were really shown
+    for (let i = 0; i < held; i += 1) {
+      const j = i + Math.floor(random() * (order.length - i));
+      const pick = order[j] as number;
+      order[j] = order[i] as number;
+      order[i] = pick;
+      heldSum += values[pick] as number;
+      if (pick >= held) swapped += 1;
+    }
+    // Drawing the very same split says nothing about the size of the saving.
+    if (swapped > 0) savings.push((mean - difference(heldSum)) / (swapped / held + swapped / shown.length));
+  }
+  savings.sort((a, b) => a - b);
+  // Sums of the same costs in another order differ in the last digits, which must not read as an effect.
+  const noise = (Math.abs(total) / values.length) * 1e-9;
+  const clean = (x: number) => (Math.abs(x) <= noise ? 0 : x);
+  return { mean: clean(mean), low: clean(percentile(savings, 0.025)), high: clean(percentile(savings, 0.975)) };
 }
 
 function groupBy(list: readonly UsageEvent[], key: (u: UsageEvent) => string): Map<string, UsageEvent[]> {
@@ -134,23 +177,21 @@ function groupBy(list: readonly UsageEvent[], key: (u: UsageEvent) => string): M
  * After a /clear the agent starts a new session, so what happens after a
  * moment is followed per agent, across sessions, not per session. Other
  * sessions of the same agent in that hour add noise to both groups equally,
- * because the holdout is random; they do not bias the comparison. Moments less
- * than an hour apart share some usage, which can make the interval narrower
- * than it should be; Sprint 5 refines the method before the figure is relied on.
+ * because the holdout is random; they do not bias the comparison. What moments
+ * less than an hour apart share is counted in both.
  */
-export function buildReceipt(events: readonly TwoSystemsEvent[]): Receipt {
+export function buildReceipt(events: readonly TwoSystemsEvent[], options: TaskOptions = {}): Receipt {
   const sorted = [...events].sort((a, b) => ms(a.ts) - ms(b.ts));
   const decisions = sorted.filter((e): e is DecisionEvent => e.type === "decision");
-  // Subagent requests carry their own, smaller contexts; the context and savings
-  // figures follow the main conversation only. The task meter counts them.
-  const usage = sorted.filter((e): e is UsageEvent => e.type === "usage" && e.usage.subagent !== true);
+  const allUsage = sorted.filter((e): e is UsageEvent => e.type === "usage");
+  // Subagent requests carry their own, smaller contexts, so the context estimate
+  // follows the main conversation only.
+  const usage = allUsage.filter((u) => u.usage.subagent !== true);
   const usageBySession = groupBy(usage, (u) => `${u.agent}\n${u.session}`);
   const usageByAgent = groupBy(usage, (u) => u.agent);
-  // Only measured usage counts towards the verified figure, never estimates.
-  const exactByAgent = groupBy(
-    usage.filter((u) => u.usage.source === "exact"),
-    (u) => u.agent,
-  );
+  // The verified figure counts measured usage only, never estimates, and counts
+  // subagents, or handing work to one would look like a saving.
+  const exactByAgent = groupBy(withModels(allUsage.filter((u) => u.usage.source === "exact")), (u) => u.agent);
   const windowMs = RECEIPT_RULES.windowMinutes * 60_000;
   const within = (series: readonly UsageEvent[], from: number) =>
     series.slice(firstAfter(series, from), firstAfter(series, from + windowMs));
@@ -165,13 +206,14 @@ export function buildReceipt(events: readonly TwoSystemsEvent[]): Receipt {
   }
   // Every moment the coin was flipped for stays in the comparison, as it was
   // assigned: dropping moments from one group after the flip would bias it. A
-  // suggestion whose moment passed before it could appear (reason "not_shown")
-  // is therefore still in the shown group; it only waters the effect down, and
-  // it is not counted as a suggestion the user saw.
+  // suggestion whose moment passed before it could appear (reason "not_shown",
+  // "notice_not_shown" for a notice) is therefore still in the shown group; it
+  // only waters the effect down, and it is not counted as one the user saw.
   const due = decisions.filter((d) => d.decision.band === "act" && d.decision.suggestion !== undefined);
   const assigned = due.filter((d) => !d.decision.holdout);
   const heldOut = due.filter((d) => d.decision.holdout);
-  const notShown = assigned.filter((d) => d.decision.reason === "not_shown").length;
+  const count = (reason: string) => assigned.filter((d) => d.decision.reason === reason).length;
+  const notShown = count("not_shown") + count(NOTICE_REASONS.notShown);
 
   // Estimate: when the user cleared or compacted after a suggestion, the context
   // that shrank is not sent again with each later request in the next hour.
@@ -214,13 +256,13 @@ export function buildReceipt(events: readonly TwoSystemsEvent[]): Receipt {
   const sessions = new Set(sorted.map((e) => `${e.agent}\n${e.session}`)).size;
   const base = {
     sessions,
-    decisions: { total: decisions.length, byBand, shown: assigned.length - notShown, notShown, heldOut: heldOut.length },
+    decisions: { total: decisions.length, byBand, shown: assigned.length - notShown, notices: count(NOTICE_REASONS.shown), notShown, heldOut: heldOut.length },
     actions: { accepted, declined },
     ownCostUsd,
     estimatedTokensSaved,
   };
 
-  // Verified: compare what the agent used in the hour after a suggestion chosen to be
+  // Verified: compare what the agent cost in the hour after a suggestion chosen to be
   // shown with the hour after a held-back one, for agents that report measured usage.
   const measured = (d: DecisionEvent) => exactByAgent.has(d.agent);
   const shownMeasured = assigned.filter(measured);
@@ -232,17 +274,25 @@ export function buildReceipt(events: readonly TwoSystemsEvent[]): Receipt {
     };
   }
   const following = (d: DecisionEvent) => within(exactByAgent.get(d.agent) ?? [], ms(d.ts));
-  const all = [...shownMeasured, ...heldMeasured].flatMap(following);
-  const unit: "usd" | "tokens" = all.length > 0 && all.every((u) => u.usage.cost_usd !== undefined) ? "usd" : "tokens";
-  const outcome = (d: DecisionEvent) =>
-    following(d).reduce((sum, u) => sum + (unit === "usd" ? (u.usage.cost_usd ?? 0) : requestTokens(u.usage)), 0);
-  const perMoment = bootstrapSaving(heldMeasured.map(outcome), shownMeasured.map(outcome));
+  const cost = (u: UsageEvent) => requestCost(u.usage, options.cacheWrite);
+  const noPrice = [...shownMeasured, ...heldMeasured].flatMap(following).filter((u) => cost(u) === undefined);
+  const unpriced = [...new Set(noPrice.map((u) => u.usage.model ?? "a request that names no model"))].sort();
+  const unit: "usd" | "tokens" = unpriced.length === 0 ? "usd" : "tokens";
+  const outcome = (d: DecisionEvent) => sumOf(following(d).map((u) => (unit === "usd" ? (cost(u) ?? 0) : requestTokens(u.usage))));
+  // Every check of these agents costs us, whatever came of it, so the whole of it
+  // is spread over the suggestions that could have saved something.
+  const ownCost = sumOf(decisions.filter(measured).map((d) => d.decision.cost_usd ?? 0)) / shownMeasured.length;
+  const saving = holdoutSaving(heldMeasured.map(outcome), shownMeasured.map(outcome));
+  const off = unit === "usd" ? ownCost : 0;
+  const perMoment: Interval = { mean: saving.mean - off, low: saving.low - off, high: saving.high - off };
   return {
     ...base,
     verified: {
-      status: perMoment.low > 0 ? "verified" : "no_clear_effect",
+      status: perMoment.low > 0 ? "verified" : perMoment.high < 0 ? "costs_more" : "no_clear_effect",
       unit,
       perMoment,
+      ownCostUsd: ownCost,
+      unpriced,
       shown: shownMeasured.length,
       heldOut: heldMeasured.length,
     },

@@ -2,7 +2,7 @@
 
 twosystems is built in short sprints, each about one week at an evenings-and-weekends pace. Every sprint ends with a review against its exit checks before anything is merged or published. Sprint lengths are targets, not promises.
 
-**Current sprint:** the task meter and billed-cost benchmark (below, before Sprint 4). Sprints 0 to 3 are built: npm 0.1.0-alpha.4, PyPI 0.1.0a4 and the Claude Code plugin are out. Sprint 3's labelling and Sprint 2's daily use run in the background.
+**Current sprint:** the task meter and billed-cost benchmark (below, before Sprint 4), built up to the pilot. The code of Sprints 0 to 3 is built. The Claude Code plugin is out at 0.1.0-alpha.4; npm and PyPI still have 0.1.0-alpha.3. Still open from them: about 300 labelled moments, and the fitted thresholds that need them. Parts of Sprint 5 are built early.
 
 The two long poles are labelling real sessions for calibration and collecting enough real usage for the verified receipt. Both start early and run in the background from Sprint 2 onwards.
 
@@ -66,6 +66,8 @@ The two long poles are labelling real sessions for calibration and collecting en
 - A small baseline pilot to measure the cost per run before the full study.
 - Later in this track: tips after a task on how it could have used fewer tokens, each backed by evidence from the session and labelled as an estimate; then the full study and a write-up.
 
+**As built so far (25 December 2026):** the task meter and the harness are done and tested. The pilot has not run: it needs an API budget. Built alongside: a stuck notice for the modes without a dialog (decision 0010).
+
 **Exit checks:** the task meter matches a hand count on a recorded session; one task runs through the harness with the tool off and on and records the provider's usage; the pilot reports its cost per run and pass rate.
 
 ## Sprint 4: VS Code extension and Copilot hooks
@@ -82,11 +84,12 @@ The two long poles are labelling real sessions for calibration and collecting en
 
 **Goal:** savings numbers that survive scrutiny.
 
-- The 10% holdout running in both adapters; confidence intervals by bootstrap; the verified figure appears only when the interval clears zero; our own overhead is subtracted.
+- The 10% holdout running in both adapters; confidence intervals; the verified figure appears only when the interval clears zero; our own overhead is subtracted. **Built** (decision 0011), except that the VS Code adapter does not exist yet.
 - Privacy tests for redaction; behaviour checks for timeouts, missing keys and offline use.
 - Export decisions as ProvenKit AI Decision Records (`twosystems export --aidr`), once ProvenKit's canonical hashing follows RFC 8785, so a TypeScript writer and ProvenKit's Python checker compute the same hashes.
-- Close the one known one-sided gap in the Claude Code plugin: a stuck decision on the shown side is written only when its question settles, so a plugin reload or a killed process while the dialog is up loses it (keep pending questions in Claude Code's session state, or write the decision at the ask).
-- Documentation site and a written method for how savings are measured.
+- Close the one known one-sided gap in the Claude Code plugin: a stuck decision was written only when its question settled, so a reload or a killed process lost it. **Built:** it is written when the question is asked.
+- Documentation site. The written method for how savings are measured is **done** ([verified-saving.md](verified-saving.md)).
+- Recovery cost: tokens spent rebuilding context after a fresh start.
 
 **Exit checks:** a complete receipt from the author's real usage, with intervals; all privacy tests pass.
 
@@ -103,7 +106,7 @@ The two long poles are labelling real sessions for calibration and collecting en
 
 ## After v1
 
-- Codex hooks (v1.1).
+- Codex: the hook file and the stuck notice ship already; try them in a live Codex session and fix what differs.
 - Reasoning-effort picker, shipped only if it beats existing routers on measured results.
 - Signed checkpoints for the ProvenKit decision records, anchored outside the machine (moved up: the export itself is in Sprint 5).
 - Gemini CLI and other agents as their hook systems allow.

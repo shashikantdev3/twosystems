@@ -55,6 +55,8 @@ export interface SessionNotes {
   stuckCheckClaimedAt?: number;
   /** A stuck question the user has been asked and not yet answered. */
   pendingAsk?: PendingAsk;
+  /** Keys of the loops a stuck notice was already due for (`stuckLoop`), until a file changes or a new prompt comes. */
+  noticed?: string[];
   /** A fresh-start suggestion shown in this session, waiting for the user to compact. */
   pendingFreshStart?: PendingFreshStart;
   /** What the agent said about the prompt cache when the session resumed. */

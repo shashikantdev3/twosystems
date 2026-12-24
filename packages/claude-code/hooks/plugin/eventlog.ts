@@ -124,11 +124,40 @@ export class EventLog {
           this.text.set(path, next);
         }
       } catch (error) {
-        this.problems.push(`could not write the event log: ${(error as Error).message}`.slice(0, 200));
-        if (this.problems.length > 20) this.problems.shift();
+        this.problem(`could not write the event log: ${(error as Error).message}`);
       }
     });
     return this.queue;
+  }
+
+  /** Write a changed version of an event over the one this load has logged. Resolves once written; never rejects. */
+  replace(files: LogFiles, event: TwoSystemsEvent): Promise<void> {
+    if (this.dir === null) return this.queue;
+    const base = `${this.dir}/${baseName(event.session)}`;
+    this.queue = this.queue.then(async () => {
+      try {
+        for (const [path, text] of this.text) {
+          if (!path.startsWith(base)) continue;
+          const lines = text.split("\n");
+          const at = lines.findIndex((line) => line.includes(`"id":"${event.id}"`));
+          if (at < 0) continue;
+          lines[at] = JSON.stringify(event);
+          const next = lines.join("\n");
+          await files.write(path, next);
+          this.text.set(path, next);
+          return;
+        }
+        this.problem("an event to change was not found in the log");
+      } catch (error) {
+        this.problem(`could not write the event log: ${(error as Error).message}`);
+      }
+    });
+    return this.queue;
+  }
+
+  private problem(message: string): void {
+    this.problems.push(message.slice(0, 200));
+    if (this.problems.length > 20) this.problems.shift();
   }
 
   /**

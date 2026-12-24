@@ -293,7 +293,7 @@
         },
         "subagent": {
           "type": "boolean",
-          "description": "true for a request a subagent made, not the main conversation. Its context_tokens is the subagent's own context. The task meter counts it; the receipt's context and savings figures leave it out."
+          "description": "true for a request a subagent made, not the main conversation. Its context_tokens is the subagent's own context. The task meter and the receipt's verified saving count it; the receipt's context estimate leaves it out."
         }
       }
     },
@@ -376,7 +376,7 @@
         },
         "reason": {
           "$ref": "#/$defs/code",
-          "description": "A short code such as timeout, no_key, offline or holdout. Never free text."
+          "description": "A short code such as timeout, no_key, offline, holdout or notice (a stuck suggestion that was only shown, with nothing to answer). Never free text."
         }
       }
     },

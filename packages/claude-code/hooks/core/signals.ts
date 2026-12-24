@@ -2,6 +2,7 @@
 // Most moments stop here. A decision model is asked only when a signal fires.
 // Part of twosystems, created by Shashikant.
 import { followUpSigns } from "./followup.js";
+import { sha256 } from "./hash.js";
 import { contentWords } from "./words.js";
 
 export { contentWords };
@@ -96,29 +97,67 @@ function toolCalls(observations: readonly Observation[]): Extract<Observation, {
   return observations.filter((o): o is Extract<Observation, { kind: "tool" }> => o.kind === "tool");
 }
 
-function highestCount(values: string[]): number {
+/** The value that appears most often, when it appears at least `times` times. */
+function repeated(values: string[], times: number): string | undefined {
   const counts = new Map<string, number>();
-  let best = 0;
+  let best: string | undefined;
   for (const value of values) {
-    const next = (counts.get(value) ?? 0) + 1;
-    counts.set(value, next);
-    best = Math.max(best, next);
+    counts.set(value, (counts.get(value) ?? 0) + 1);
+    if (best === undefined || (counts.get(value) ?? 0) > (counts.get(best) ?? 0)) best = value;
   }
-  return best;
+  return best !== undefined && (counts.get(best) ?? 0) >= times ? best : undefined;
+}
+
+/** Tool calls since the latest prompt. */
+function callsSincePrompt(observations: readonly Observation[]): Extract<Observation, { kind: "tool" }>[] {
+  return toolCalls(observations.slice(observations.findLastIndex((o) => o.kind === "prompt") + 1));
+}
+
+/** The command that keeps failing and the error that keeps coming back in the recent calls, where there is one. */
+function repeats(sincePrompt: Extract<Observation, { kind: "tool" }>[]): { command?: string; error?: string } {
+  const failed = sincePrompt.slice(-SIGNAL_RULES.window).filter((c) => !c.ok);
+  const command = repeated(failed.filter((c) => c.command).map((c) => normalizeCommand(c.command ?? "")), SIGNAL_RULES.repeatedCommand);
+  const error = repeated(
+    failed.filter((c) => c.error).map((c) => errorFingerprint(c.error ?? "")).filter((e) => e.length > 0),
+    SIGNAL_RULES.repeatedError,
+  );
+  return { ...(command === undefined ? {} : { command }), ...(error === undefined ? {} : { error }) };
+}
+
+export interface StuckLoop {
+  /** The same for the same failures. A hash, so it can be kept without keeping the text. */
+  key: string;
+  /** The calls that keep failing: once one of them works, the agent is past the loop. Empty for many steps without a failure. */
+  calls: { tool: string; command?: string }[];
+}
+
+/**
+ * The loop behind the stuck signals: the error that keeps coming back, else
+ * the command that keeps failing, else just many steps. A notice is shown once
+ * per loop.
+ */
+export function stuckLoop(observations: readonly Observation[]): StuckLoop {
+  const calls = callsSincePrompt(observations);
+  const { command, error } = repeats(calls);
+  const name = error !== undefined ? `error\n${error}` : command !== undefined ? `command\n${command}` : "steps";
+  const failing = calls.filter(
+    (c) =>
+      !c.ok &&
+      (error !== undefined ? errorFingerprint(c.error ?? "") === error : command !== undefined && normalizeCommand(c.command ?? "") === command),
+  );
+  return {
+    key: sha256(name).slice("sha256:".length, "sha256:".length + 16),
+    calls: failing.map((c) => ({ tool: c.tool, ...(c.command === undefined ? {} : { command: normalizeCommand(c.command) }) })),
+  };
 }
 
 /** Signals that the agent may be stuck. Observations must be in time order. */
 export function stuckSignals(observations: readonly Observation[]): StuckSignal[] {
   const signals: StuckSignal[] = [];
-  const lastPrompt = observations.findLastIndex((o) => o.kind === "prompt");
-  const sincePrompt = toolCalls(observations.slice(lastPrompt + 1));
-  const recent = sincePrompt.slice(-SIGNAL_RULES.window);
-
-  const failedCommands = recent.filter((c) => !c.ok && c.command).map((c) => normalizeCommand(c.command ?? ""));
-  if (highestCount(failedCommands) >= SIGNAL_RULES.repeatedCommand) signals.push("repeated_command");
-
-  const errors = recent.filter((c) => !c.ok && c.error).map((c) => errorFingerprint(c.error ?? ""));
-  if (highestCount(errors.filter((e) => e.length > 0)) >= SIGNAL_RULES.repeatedError) signals.push("repeated_error");
+  const sincePrompt = callsSincePrompt(observations);
+  const { command, error } = repeats(sincePrompt);
+  if (command !== undefined) signals.push("repeated_command");
+  if (error !== undefined) signals.push("repeated_error");
 
   const tail = sincePrompt.slice(-SIGNAL_RULES.noFileChange);
   if (tail.length >= SIGNAL_RULES.noFileChange && tail.every((c) => (c.files ?? []).length === 0)) {

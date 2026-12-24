@@ -15,7 +15,7 @@ export interface ModelPrice {
 }
 
 /** When the price table was last checked against Anthropic's pricing page. */
-export const PRICES_CHECKED = "2026-11-29";
+export const PRICES_CHECKED = "2026-12-25";
 
 const p = (input: number, cacheWrite5m: number, cacheWrite1h: number, cacheRead: number, output: number): ModelPrice => ({
   input,
@@ -37,6 +37,7 @@ export const PRICES: Readonly<Record<string, ModelPrice>> = {
   "claude-mythos-5-1": p(10, 12.5, 20, 0.25, 50),
   "claude-fable-5": p(10, 12.5, 20, 1, 50),
   "claude-mythos-5": p(10, 12.5, 20, 1, 50),
+  "claude-opus-5-6": p(4, 5, 8, 0.2, 20),
   "claude-opus-5-5": p(4, 5, 8, 0.2, 20),
   "claude-opus-5": p(5, 6.25, 10, 0.5, 25),
   "claude-opus-4-8": p(5, 6.25, 10, 0.5, 25),
@@ -45,6 +46,7 @@ export const PRICES: Readonly<Record<string, ModelPrice>> = {
   "claude-opus-4-5": p(5, 6.25, 10, 0.5, 25),
   "claude-opus-4-1": p(15, 18.75, 30, 1.5, 75),
   "claude-opus-4": p(15, 18.75, 30, 1.5, 75),
+  "claude-sonnet-5-6": p(2, 2.5, 4, 0.1, 10),
   "claude-sonnet-5-5": p(2, 2.5, 4, 0.1, 10),
   "claude-sonnet-5": p(2, 2.5, 4, 0.2, 10),
   "claude-sonnet-4-6": p(3, 3.75, 6, 0.3, 15),
@@ -111,6 +113,30 @@ export function requestCost(usage: Usage, cacheWrite: CacheWrite = "5m"): number
   return (c.input * price.input + c.cacheRead * price.cacheRead + c.cacheWrite * write + c.output * price.output) / 1_000_000;
 }
 
+type UsageEvent = TwoSystemsEvent & { type: "usage" };
+type TaskEvent = TwoSystemsEvent & { type: "task" };
+
+/**
+ * Fills in the model of requests recorded without one, for pricing. Claude Code
+ * reports a compaction's tokens but not its model, so the request is taken to
+ * have run on the model of its session's latest main-conversation request
+ * before it, or of the first one after it. Expects records in time order.
+ */
+export function withModels(usage: readonly UsageEvent[]): UsageEvent[] {
+  const latest = new Map<string, string>();
+  for (const u of usage) {
+    if (u.usage.model !== undefined && u.usage.subagent !== true && !latest.has(u.session)) latest.set(u.session, u.usage.model);
+  }
+  return usage.map((u) => {
+    if (u.usage.model !== undefined) {
+      if (u.usage.subagent !== true) latest.set(u.session, u.usage.model);
+      return u;
+    }
+    const model = latest.get(u.session);
+    return model === undefined ? u : { ...u, usage: { ...u.usage, model } };
+  });
+}
+
 /** One task's totals. */
 export interface TaskSummary {
   session: string;
@@ -131,7 +157,7 @@ export interface TaskSummary {
   unpriced: number;
   /** Requests subagents made; they are included in the totals above. */
   subagentRequests: number;
-  /** The same totals per model (`unknown` when a request named none), main conversation and subagents together. */
+  /** The same totals per model (`unknown` when its session never named one), main conversation and subagents together. */
   byModel: Record<string, ModelShare>;
 }
 
@@ -148,9 +174,6 @@ export interface TaskOptions {
   /** The cache lifetime the agent's writes used: 1h on a Claude plan in Claude Code, 5m with an API key. */
   cacheWrite?: CacheWrite;
 }
-
-type UsageEvent = TwoSystemsEvent & { type: "usage" };
-type TaskEvent = TwoSystemsEvent & { type: "task" };
 
 /**
  * Groups exact usage records into tasks, per session, by the rule in
@@ -179,7 +202,7 @@ export function summarizeTasks(events: readonly TwoSystemsEvent[], options: Task
     const tasks = [...s.tasks].sort((a, b) => time(a.ts) - time(b.ts));
     const byId = new Map(tasks.map((t) => [t.id, t]));
     const groups = new Map<string | null, UsageEvent[]>(tasks.map((t) => [t.id, []]));
-    for (const u of s.usage) {
+    for (const u of withModels([...s.usage].sort((a, b) => time(a.ts) - time(b.ts)))) {
       let owner: string | null = u.task_id !== undefined && byId.has(u.task_id) ? u.task_id : null;
       if (owner === null) {
         for (const t of tasks) if (time(t.ts) <= time(u.ts)) owner = t.id;
@@ -283,7 +306,8 @@ export function taskLine(t: TaskSummary): string {
   const total = totalTokens(t.tokens);
   const share = total > 0 ? ` (${Math.round((t.tokens.cacheRead / total) * 100)}% cache reads)` : "";
   const cost = t.requests > t.unpriced ? `, ${money(t.costUsd)}` : "";
-  const unpriced = t.unpriced > 0 ? `, ${t.unpriced} not priced` : "";
+  const names = Object.keys(t.byModel).filter((model) => (t.byModel[model]?.unpriced ?? 0) > 0);
+  const unpriced = t.unpriced > 0 ? `, ${t.unpriced} not priced (${names.join(", ")})` : "";
   const sub = t.subagentRequests > 0 ? `; ${t.subagentRequests} by subagents` : "";
   return `${formatDuration(t.wallMs)}, ${t.requests} ${t.requests === 1 ? "request" : "requests"}, ${formatTokens(total)} tokens${share}${cost}${unpriced}${sub}`;
 }

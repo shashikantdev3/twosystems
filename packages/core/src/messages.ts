@@ -27,6 +27,11 @@ export function stuckMessage(signals: readonly SignalName[]): string {
   return `twosystems: the agent may be stuck (${describe(signals)}). Allow this step to keep going, or deny it and give the agent a hint.`;
 }
 
+/** Message for a stuck notice, shown where the agent has no dialog to ask in. Nothing waits for an answer. */
+export function stuckNotice(signals: readonly SignalName[], subagent = false): string {
+  return `twosystems: ${subagent ? "a subagent" : "the agent"} may be stuck (${describe(signals)}). Nothing was stopped: stop it and give a hint, or ignore this.`;
+}
+
 /** Message for a fresh-start suggestion, worded for the agent's own commands. */
 export function freshStartMessage(agent: Agent, suggestion: "clear" | "compact", signals: readonly SignalName[], tokens: number): string {
   const size = tokens > 0 ? ` The conversation holds about ${thousands(tokens)} tokens, sent again with every request.` : "";

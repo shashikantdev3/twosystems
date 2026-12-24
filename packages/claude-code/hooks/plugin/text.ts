@@ -17,6 +17,11 @@ export function stuckReason(signals: readonly SignalName[]): string {
   return `twosystems: the agent may be stuck (${describe(signals)}). Yes lets this step run. No stops here so you can tell Claude what to try instead.`;
 }
 
+/** The stuck notice on the status line, in front of the running task. */
+export function stuckStatus(signals: readonly SignalName[], subagent: boolean): string {
+  return `${subagent ? "a subagent" : "the agent"} may be stuck, ${describe(signals.slice(0, 1))}`;
+}
+
 /** The band's sentence for a fresh-start suggestion. */
 export function bandMessage(suggestion: "clear" | "compact", signals: readonly SignalName[], tokens: number, held: boolean): string {
   const size = tokens > 0 ? ` The conversation holds about ${thousands(tokens)} tokens, sent again with every request.` : "";
@@ -49,7 +54,7 @@ export function receiptLine(
     parts.push(`after ${verb}, each request sends about ${thousands(saving.after)} tokens instead of ${thousands(saving.before)}`);
   }
   if (turn.checks > 0) {
-    const what = turn.asked > 0 ? "asked before a step" : turn.shown > 0 ? "suggested a fresh start" : "checked quietly";
+    const what = turn.asked > 0 ? "asked before a step" : turn.noticed > 0 ? "noticed the agent may be stuck" : turn.shown > 0 ? "suggested a fresh start" : "checked quietly";
     parts.push(`${what} (${turn.checks} ${turn.checks === 1 ? "check" : "checks"}, ${money(turn.costUsd)})`);
   }
   if (parts.length === 0) return null;
@@ -81,7 +86,7 @@ export function statusText(
   settings: Settings,
   engineLabel: string,
   remote: boolean,
-  totals: { checks: number; costUsd: number; asked: number; shown: number },
+  totals: { checks: number; costUsd: number; asked: number; noticed: number; shown: number },
   warnings: readonly string[],
   fitted: { lock: DecisionsLock; engine: Engine } | null = null,
 ): string {
@@ -92,7 +97,7 @@ export function statusText(
     thresholds,
     `Holdout:           ${settings.holdoutRate}`,
     `Cache lifetime:    ${settings.cacheTtlSeconds / 60} minutes`,
-    `This session:      ${totals.checks} checks, ${totals.asked} asked before a step, ${totals.shown} fresh-start suggestions, ${money(totals.costUsd)}`,
+    `This session:      ${totals.checks} checks, ${totals.asked} asked before a step, ${totals.noticed} stuck notices, ${totals.shown} fresh-start suggestions, ${money(totals.costUsd)}`,
   ];
   for (const warning of warnings) lines.push(`Note: ${warning}`);
   return lines.join("\n");

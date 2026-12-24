@@ -26,7 +26,7 @@ class CountingEngine implements DecisionEngine {
   }
 }
 
-async function harness(agent: Agent = "claude-code") {
+async function harness(agent: Agent = "claude-code", random = 0.5) {
   const home = await mkdtemp(join(tmpdir(), "twosystems-runner-"));
   const config = readConfig({ TWOSYSTEMS_HOME: home });
   const engine = new CountingEngine();
@@ -41,7 +41,7 @@ async function harness(agent: Agent = "claude-code") {
       agent,
       adapterVersion: "test",
       now: clock,
-      random: () => 0.5,
+      random: () => random,
     });
     events.push(...result.events);
     return result;
@@ -168,4 +168,51 @@ test("two stuck checks started at once make only one model call", async () => {
   ]);
   assert.equal(engine.calls, 1);
   assert.equal(results.filter(asks).length, 1);
+});
+
+/** Three failures of one command, then the next step's PreToolUse reply. */
+async function loop(send: (payload: Record<string, unknown>) => Promise<HookResult>, s: Record<string, unknown>, from: number): Promise<HookResult> {
+  for (let i = from; i < from + 3; i += 1) {
+    await send({ ...s, hook_event_name: "PostToolUseFailure", tool_name: "Bash", tool_use_id: `f${i}`, tool_input: { command: "npm test" }, error: "AssertionError: 500" });
+  }
+  return send({ ...s, hook_event_name: "PreToolUse", tool_name: "Bash", tool_use_id: `next${from}`, tool_input: { command: "npm test" } });
+}
+
+const reasons = (events: readonly TwoSystemsEvent[]) => events.flatMap((e) => (e.type === "decision" ? [e.decision.reason] : []));
+
+for (const [agent, mode] of [["claude-code", "dontAsk"], ["claude-code", "bypassPermissions"], ["claude-code", "auto"], ["codex", "default"]] as const) {
+  test(`${agent} in ${mode} mode gets a notice, never an ask, once for the same failures`, async () => {
+    const { send, events, engine, config } = await harness(agent);
+    const s = { session_id: "quiet", cwd: "/w", permission_mode: mode };
+    await send({ ...s, hook_event_name: "UserPromptSubmit", prompt: "fix the failing test" });
+    const first = await loop(send, s, 0);
+    assert.deepEqual(Object.keys(first.output), ["systemMessage"]);
+    assert.match(String(first.output["systemMessage"]), /may be stuck \(the same command keeps failing/);
+    assert.deepEqual(reasons(events), ["notice"]);
+    // The same failures again: due after five more calls, but already noticed, so no model call either.
+    await loop(send, s, 10);
+    assert.deepEqual((await loop(send, s, 20)).output, {});
+    assert.equal(engine.calls, 1);
+    // A changed file is a new attempt.
+    await send({ ...s, hook_event_name: "PostToolUse", tool_name: "Write", tool_use_id: "w", tool_input: { file_path: "a.ts" }, tool_response: { success: true } });
+    await loop(send, s, 30);
+    assert.deepEqual(reasons(events), ["notice", "notice"]);
+    // Nobody was asked, so nothing the user does next is an answer.
+    await send({ ...s, hook_event_name: "UserPromptSubmit", prompt: "try another way" });
+    assert.ok(events.every((e) => e.type !== "user_action"));
+    assert.equal((await loadNotes(config.sessionsDir, agent, "quiet")).pendingAsk, undefined);
+  });
+}
+
+test("a held-back notice says nothing, is recorded as held back, and uses up its loop", async () => {
+  const { send, events, engine } = await harness("codex", 0);
+  const s = { session_id: "held", cwd: "/w" };
+  await send({ ...s, hook_event_name: "UserPromptSubmit", prompt: "fix the failing test" });
+  assert.deepEqual((await loop(send, s, 0)).output, {});
+  await loop(send, s, 10);
+  await loop(send, s, 20);
+  assert.equal(engine.calls, 1);
+  const [decision] = events.flatMap((e) => (e.type === "decision" ? [e.decision] : []));
+  assert.equal(decision?.holdout, true);
+  assert.equal(decision?.reason, "notice_holdout");
 });

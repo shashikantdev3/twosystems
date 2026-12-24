@@ -32,8 +32,6 @@ export const MOMENT_RULES = {
 const QUESTION_TOOLS = new Set(["AskUserQuestion", "ExitPlanMode", "EnterPlanMode"]);
 /** An @ mention: the plugin never holds such a prompt, because a prompt sent again would not expand it. */
 const MENTION = /(^|\s)@\S/;
-/** Permission modes in which Claude Code shows its dialog, so the plugin asks its stuck question. */
-const ASKING_MODES = new Set(["default", "acceptEdits", "plan"]);
 
 export interface MomentOptions {
   agent: Agent;
@@ -125,16 +123,16 @@ function moment(
  * Replay one session's timeline and return the moments where the Claude Code
  * plugin would have asked its decision model, with the same rules:
  * - stuck, "tool": before a tool call, at most once every five calls, on the
- *   evidence since the last check, when a stuck signal fires;
+ *   evidence since the last check, when a stuck signal fires, in every
+ *   permission mode (a question where Claude Code shows its dialog, else a
+ *   notice);
  * - fresh start, "turn": when a turn ends and a fresh-start signal fires; once
  *   it has asked, it asks again only after the conversation grew by half;
  * - fresh start, "prompt": when a typed prompt with no @ mention and no pasted
  *   image looks like a new task in a conversation of 20,000 tokens or more,
  *   the moment the plugin holds the prompt.
- * Stuck moments are skipped in a permission mode where Claude Code shows no
- * dialog (when the transcript records the mode). The replay cannot know which
- * suggestions a live session would have shown, so it keeps every moment the
- * rules reach. Subagent loops are left out.
+ * The replay cannot know which suggestions a live session would have shown, so
+ * it keeps every moment the rules reach. Subagent loops are left out.
  */
 export function findMoments(events: readonly TimelineEvent[], options: MomentOptions): Moment[] {
   const found: Moment[] = [];
@@ -167,7 +165,6 @@ export function findMoments(events: readonly TimelineEvent[], options: MomentOpt
       case "tool_use": {
         tools.set(event.id, { tool: event.tool, input: event.input });
         if (QUESTION_TOOLS.has(event.tool)) return;
-        if (event.mode !== undefined && !ASKING_MODES.has(event.mode)) return;
         const due = lastStuckCheck === undefined || toolCalls - lastStuckCheck >= MOMENT_RULES.stuckCheckEvery;
         if (!due) return;
         const since = lastStuckCheckAt;

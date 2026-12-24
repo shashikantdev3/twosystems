@@ -63,6 +63,12 @@
       "description": "When a prompt looks like a different task and the conversation is large, hold it and offer Clear, Compact or Send as is.",
       "default": true
     },
+    "stuck_notice": {
+      "type": "boolean",
+      "title": "Stuck notice where nothing asks",
+      "description": "In auto, don't-ask and bypass modes Claude Code shows no dialog to ask in. There, show a status line entry and one short message when the agent seems stuck. It never stops or delays a step.",
+      "default": true
+    },
     "receipt_line": {
       "type": "boolean",
       "title": "Receipt line under answers",

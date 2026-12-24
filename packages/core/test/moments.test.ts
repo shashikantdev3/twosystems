@@ -349,11 +349,11 @@ test("compactions and commands between turns keep the checks the plugin made bef
   assert.deepEqual(kinds(running), ["prompt", "context", "tool_use", "tool_result", "turn_end"]);
 });
 
-test("as in the plugin, no stuck question where Claude Code shows no dialog, and no hold for a prompt with an image", () => {
+test("as in the plugin, every permission mode has stuck moments, and a prompt with an image is not held", () => {
   const stuck = (mode: string) =>
     findMoments(readTimeline(new Session().prompt("make the cart tests pass", { permissionMode: mode }).failing(3).tool("Bash", { command: "ls" }).lines), OPTIONS);
   assert.equal(stuck("acceptEdits").length, 1);
-  assert.equal(stuck("bypassPermissions").length, 0);
+  assert.equal(stuck("bypassPermissions").length, 1);
   const s = new Session().prompt("fix the login bug in the auth module").tool("Edit", { file_path: "src/auth.ts" }, {}, 60_000).answer(60_000);
   s.lines.push({
     type: "user",

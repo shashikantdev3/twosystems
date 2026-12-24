@@ -57,7 +57,7 @@ export {
 } from "./engines/index.js";
 export { appendEvent, isToken, newId, readEventLog, readEvents, timestamp, type ReadResult } from "./eventlog.js";
 export { type HookResult, handleHook, recordEvents } from "./hookrunner.js";
-export { type HookInput, askBeforeTool, eventKind, lastTranscriptUsage, parseHookPayload, showNote } from "./hooks.js";
+export { type HookInput, askBeforeTool, canAsk, eventKind, lastTranscriptUsage, parseHookPayload, showNote } from "./hooks.js";
 export {
   DEFAULT_HOLDOUT_RATE,
   type LoadedLock,
@@ -70,7 +70,8 @@ export {
 export { readLock } from "./lockfile.js";
 export { type Evaluation, type EvaluateInput, evaluate, sessionToken } from "./pipeline.js";
 export { type DecisionQuestion, LABEL_SUGGESTION, QUESTIONS, labelsOf, questionHash, sha256 } from "./questions.js";
-export { type Interval, type Receipt, RECEIPT_RULES, bootstrapSaving, buildReceipt, requestTokens } from "./receipt.js";
+export { type Interval, type Receipt, RECEIPT_RULES, buildReceipt, holdoutSaving, requestTokens } from "./receipt.js";
+export { NOTICE_REASONS } from "./notice.js";
 export { REDACTED, redact } from "./redact.js";
 export {
   type CacheWrite,
@@ -96,11 +97,13 @@ export {
   type Observation,
   SIGNAL_RULES,
   type SignalName,
+  type StuckLoop,
   type StuckSignal,
   errorFingerprint,
   freshStartSignals,
   isNewTopic,
   promptOverlap,
+  stuckLoop,
   stuckSignals,
 } from "./signals.js";
 export { type State, buildState } from "./state.js";

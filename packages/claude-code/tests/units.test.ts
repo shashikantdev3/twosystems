@@ -31,6 +31,8 @@ test("settings: auto picks OpenRouter only with a key, and bad values fall back"
   expect(odd.model).toBe(undefined);
   expect(odd.cacheTtlSeconds).toBe(300);
   expect(readSettings({ hold_new_task_prompts: false, receipt_line: false }, undefined).holdNewTaskPrompts).toBe(false);
+  expect(readSettings({}, undefined).stuckNotice).toBe(true);
+  expect(readSettings({ stuck_notice: false }, undefined).stuckNotice).toBe(false);
 });
 
 test("a larger false-alarm budget lowers the thresholds and changes the lock hash", () => {
@@ -61,10 +63,13 @@ test("the home folder comes from TWOSYSTEMS_HOME, then a Windows USERPROFILE, th
 });
 
 test("the receipt line says only what happened", () => {
-  const quiet = { checks: 0, costUsd: 0, asked: 0, shown: 0 };
+  const quiet = { checks: 0, costUsd: 0, asked: 0, noticed: 0, shown: 0 };
   expect(receiptLine(quiet, { checks: 3, costUsd: 0.00003 }, null)).toBe(null);
-  expect(receiptLine({ checks: 1, costUsd: 0.00002, asked: 1, shown: 0 }, { checks: 1, costUsd: 0.00002 }, null)).toBe(
+  expect(receiptLine({ checks: 1, costUsd: 0.00002, asked: 1, noticed: 0, shown: 0 }, { checks: 1, costUsd: 0.00002 }, null)).toBe(
     "twosystems: asked before a step (1 check, $0.00002). This session: 1 check, $0.00002.",
+  );
+  expect(receiptLine({ checks: 1, costUsd: 0, asked: 0, noticed: 1, shown: 0 }, { checks: 2, costUsd: 0 }, null)).toBe(
+    "twosystems: noticed the agent may be stuck (1 check, $0.00000). This session: 2 checks, $0.00000.",
   );
   expect(receiptLine(quiet, { checks: 0, costUsd: 0 }, { action: "clear", before: 150_000, after: 9_000 })).toBe(
     "twosystems: after clearing, each request sends about 9k tokens instead of 150k.",
@@ -161,4 +166,22 @@ test("the test world finds a file however Windows spells its path", () => {
   expect(fileKey("\\home\\dev\\.twosystems\\events.d\\claude-code-s.jsonl")).toBe(key);
   expect(fileKey("D:\\home\\dev\\.twosystems\\events.d\\claude-code-s.jsonl")).toBe(key);
   expect(fileKey("D:/a/twosystems/twosystems/home/dev/.twosystems/events.d/claude-code-s.jsonl")).toBe(key);
+});
+
+test("an event can be replaced in place, also after its file rolled over, and an unknown one is noted", async () => {
+  const io = memoryFiles();
+  const log = new EventLog("/h");
+  await log.append(io, [record("s1", 1), record("s1", 2), record("s2", 3)]);
+  const batch = Array.from({ length: 1500 }, (_, n) => record("s1", n + 10));
+  for (let i = 0; i < batch.length; i += 100) await log.append(io, batch.slice(i, i + 100));
+  const before = (await log.readAll(io, "/h")).events.length;
+  await log.replace(io, { ...record("s1", 2), usage: { source: "exact", context_tokens: 777 } });
+  const { events } = await log.readAll(io, "/h");
+  expect(events.length).toBe(before);
+  const sizes = events.filter((e) => e.id === record("s1", 2).id).map((e) => (e.type === "usage" ? e.usage.context_tokens : 0));
+  expect(sizes).toEqual([777]);
+  expect(log.problems.length).toBe(0);
+  await log.replace(io, record("s1", 99_999));
+  expect(log.problems[0] ?? "").toContain("not found");
+  expect((await log.readAll(io, "/h")).events.length).toBe(before);
 });

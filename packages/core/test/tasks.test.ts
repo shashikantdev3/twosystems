@@ -152,6 +152,26 @@ test("model ids are matched however Claude Code or a cloud spells them", () => {
   assert.equal(priceFor(undefined), undefined);
 });
 
+test("a compaction, recorded without its model, is priced as its session's latest main request", () => {
+  const compaction = (session: string, second: number) => {
+    const u = usage(session, second);
+    if (u.type === "usage") delete u.usage.model;
+    return u;
+  };
+  const sub = usage("s", 2, { model: "claude-haiku-5-5" });
+  if (sub.type === "usage") sub.usage.subagent = true;
+  const [a] = summarizeTasks([task("s", 0), usage("s", 1, { model: "claude-sonnet-5-6" }), sub, compaction("s", 3), usage("s", 4)]);
+  assert.equal(a?.unpriced, 0);
+  assert.equal(a?.byModel["claude-sonnet-5-6"]?.requests, 2);
+  // Nothing before it: the first request after it says the model.
+  const [b] = summarizeTasks([task("t", 0), compaction("t", 1), usage("t", 2)]);
+  assert.equal(b?.byModel["claude-opus-5-5"]?.requests, 2);
+  // A session that never names one stays unpriced.
+  const [c] = summarizeTasks([task("u", 0), compaction("u", 1)]);
+  assert.equal(c?.unpriced, 1);
+  assert.match(taskLine(c!), /1 not priced \(unknown\)$/);
+});
+
 test("Claude Haiku 5.5 prompts over 100,000 tokens use the higher prices", () => {
   assert.equal(priceFor("claude-haiku-5-5", 100_000)?.input, 0.1);
   assert.equal(priceFor("claude-haiku-5-5", 100_001)?.input, 0.5);
@@ -165,7 +185,9 @@ test("every price follows the published cache multipliers", () => {
     "claude-mythos-5-2": 0.025,
     "claude-fable-5-1": 0.025,
     "claude-mythos-5-1": 0.025,
+    "claude-opus-5-6": 0.05,
     "claude-opus-5-5": 0.05,
+    "claude-sonnet-5-6": 0.05,
     "claude-sonnet-5-5": 0.05,
   };
   for (const [model, price] of Object.entries(PRICES)) {
@@ -223,5 +245,5 @@ test("the task list says what each task cost and what the costs mean", () => {
   assert.match(formatTasks(all, "1h", 1), /^Last 1 of 2 tasks \(UTC\):\n.*new topic/);
   assert.equal(formatTasks([], "1h"), "No tasks recorded yet.");
   const unpriced = summarizeTasks([...parse(RECORDED).slice(0, 1), { ...usage("s-recorded", 0, { model: "gpt-x" }), ts: "2026-11-29T18:12:00.000Z" }]);
-  assert.match(taskLine(unpriced[0]!), /1 request, .* tokens \(\d+% cache reads\), 1 not priced$/);
+  assert.match(taskLine(unpriced[0]!), /1 request, .* tokens \(\d+% cache reads\), 1 not priced \(gpt-x\)$/);
 });

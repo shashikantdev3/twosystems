@@ -25,6 +25,7 @@ export {
   type Observation,
   SIGNAL_RULES,
   type SignalName,
+  type StuckLoop,
   type StuckSignal,
   contentWords,
   errorFingerprint,
@@ -32,6 +33,7 @@ export {
   isNewTopic,
   normalizeCommand,
   promptOverlap,
+  stuckLoop,
   stuckSignals,
 } from "./signals.js";
 export { FOLLOW_UP_RULES, type FollowUpSign, followUpSigns, ownWords } from "./followup.js";
@@ -54,12 +56,13 @@ export {
   type Interval,
   type Receipt,
   RECEIPT_RULES,
-  bootstrapSaving,
   buildReceipt,
+  holdoutSaving,
   requestTokens,
   seededRandom,
 } from "./receipt.js";
-export { SIGNAL_TEXT, describe, freshStartMessage, stuckMessage, thousands } from "./messages.js";
+export { SIGNAL_TEXT, describe, freshStartMessage, stuckMessage, stuckNotice, thousands } from "./messages.js";
+export { ASKING_MODES, NOTICE_REASONS, markNotice } from "./notice.js";
 export { OBSERVATION_LIMITS, isEditTool, rememberIn, shorten, storable, toolCommand, toolFiles, wordsOf } from "./observations.js";
 export { type RecordSource, type RequestUsage, exactUsageRecord, taskRecord, userActionRecord } from "./records.js";
 export { formatReceipt, money } from "./receipttext.js";

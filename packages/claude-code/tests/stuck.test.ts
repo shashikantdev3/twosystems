@@ -19,6 +19,19 @@ async function failThreeTimes($: Engine, w: World, agentId?: string): Promise<vo
   }
 }
 
+/** A session in a permission mode where Claude Code shows no dialog. */
+async function quietStart($: Engine, mode: string): Promise<void> {
+  await start($);
+  await $.classic.UserPromptSubmit({ prompt: "make the cart tests pass", permission_mode: mode });
+}
+
+/** The permission question for the next step, and what the plugin does beside it. */
+async function nextStep($: Engine, w: World): Promise<string> {
+  const verdict = await $.tool.check({ tool: "Bash", input: { command: COMMAND }, tool_use_id: "toolu_4" });
+  await w.clock.settle();
+  return verdict.decision;
+}
+
 test("repeated failures make Claude Code ask; a Yes is recorded once the dialog showed", RULES, async ($, on) => {
   const w = world(on);
   await start($);
@@ -28,8 +41,8 @@ test("repeated failures make Claude Code ask; a Yes is recorded once the dialog 
   expect(verdict.reason ?? "").toContain("may be stuck");
   expect(verdict.reason ?? "").toContain("the same command keeps failing");
   await w.clock.settle();
-  // The decision waits until the question is settled.
-  expect(decisions(w).length).toBe(0);
+  // Logged at once, as not shown: a reload or a crash before the answer must not drop it.
+  expect(decisions(w).map((d) => d["reason"])).toEqual(["not_shown"]);
 
   await $.classic.PermissionRequest({ tool_name: "Bash", tool_input: { command: COMMAND }, permission_mode: "default" });
   w.toolAnswer = { isError: false, text: "ok" };
@@ -112,24 +125,120 @@ test("a turn interrupted at the question records that the user stopped", RULES, 
 });
 
 for (const mode of ["dontAsk", "bypassPermissions", "auto"]) {
-  test(`in ${mode} mode nothing is asked and nothing is recorded`, RULES, async ($, on) => {
+  test(`in ${mode} mode the step goes through and a notice says the agent may be stuck`, RULES, async ($, on) => {
     const w = world(on);
-    await start($);
-    await $.classic.UserPromptSubmit({ prompt: "make the cart tests pass", permission_mode: mode });
+    await quietStart($, mode);
     await failThreeTimes($, w);
-    const verdict = await $.tool.check({ tool: "Bash", input: { command: COMMAND }, tool_use_id: "toolu_4" });
-    expect(verdict.decision).toBe("allow");
+    expect(await nextStep($, w)).toBe("allow");
+    expect(w.status ?? "").toContain("twosystems: the agent may be stuck, the same command keeps failing");
+    expect(w.toasts.length).toBe(1);
+    expect(w.toasts[0] ?? "").toContain("Nothing was stopped");
+    expect(decisions(w).map((d) => d["reason"])).toEqual(["notice"]);
+    // Nobody was asked, so what the user does next is not an answer.
+    await $.turn.complete({ answer: "", durationMs: 1000, isAborted: true, turnId: "turn-1", reason: "aborted" });
     await w.clock.settle();
-    expect(decisions(w).length).toBe(0);
+    expect(actions(w)).toEqual([]);
+    expect(w.status ?? "").not.toContain("may be stuck");
   });
 }
 
-test("with no permission mode reported (an organization that manages Claude Code), nothing is asked", RULES, async ($, on) => {
+test("the same failures are noticed once; after a changed file they are worth a new notice", RULES, async ($, on) => {
+  const w = world(on);
+  await quietStart($, "auto");
+  await failThreeTimes($, w);
+  await nextStep($, w);
+  for (let i = 0; i < 2; i++) await failThreeTimes($, w);
+  await nextStep($, w);
+  expect(w.toasts.length).toBe(1);
+  expect(decisions(w).length).toBe(1);
+  w.toolAnswer = { isError: false, text: "ok" };
+  await $.tool.call({ tool: "Edit", file_path: "src/cart.ts", old_string: "a", new_string: "b" });
+  await w.clock.settle();
+  expect(w.status ?? "").not.toContain("may be stuck");
+  await failThreeTimes($, w);
+  await nextStep($, w);
+  expect(w.toasts.length).toBe(2);
+});
+
+test("the notice comes down when the failing command works, not when another call does", RULES, async ($, on) => {
+  const w = world(on);
+  await quietStart($, "auto");
+  await failThreeTimes($, w);
+  await nextStep($, w);
+  w.toolAnswer = { isError: false, text: "ok" };
+  await $.tool.call({ tool: "Bash", command: "ls" } as never);
+  await w.clock.settle();
+  expect(w.status ?? "").toContain("may be stuck");
+  await $.tool.call({ tool: "Bash", command: COMMAND } as never);
+  await w.clock.settle();
+  expect(w.status ?? "").not.toContain("may be stuck");
+});
+
+const MODEL = { options: { engine: "openrouter", openrouter_key: "sk-or-test", holdout: 0 } };
+
+test("a slow check never holds the step, and a notice whose moment passed is not shown", MODEL, async ($, on) => {
+  const w = world(on);
+  on("http.fetch", async () => {
+    await w.clock.sleep(2000);
+    return { value: { status: 200, ok: true, headers: {}, text: JSON.stringify({ answers: { stuck: { type: "choice", choice: "stuck", probabilities: { progressing: 0.02, stuck: 0.98 } } }, usage: { cost: 0.00001 } }) } };
+  });
+  await quietStart($, "auto");
+  await failThreeTimes($, w);
+  // Answers at once, with the model still thinking.
+  expect((await $.tool.check({ tool: "Bash", input: { command: COMMAND }, tool_use_id: "toolu_4" })).decision).toBe("allow");
+  await w.clock.advance(100);
+  w.toolAnswer = { isError: false, text: "ok" };
+  await $.tool.call({ tool: "Bash", command: COMMAND } as never);
+  await w.clock.advance(3000);
+  await w.clock.settle();
+  expect(w.toasts).toEqual([]);
+  expect(w.status ?? "").not.toContain("may be stuck");
+  expect(decisions(w).map((d) => d["reason"])).toEqual(["notice_not_shown"]);
+});
+
+test("the notice can be switched off, and then no check runs", { options: { engine: "rules", holdout: 0, stuck_notice: false } }, async ($, on) => {
+  const w = world(on);
+  await quietStart($, "auto");
+  await failThreeTimes($, w);
+  expect(await nextStep($, w)).toBe("allow");
+  expect(w.toasts).toEqual([]);
+  expect(decisions(w).length).toBe(0);
+});
+
+test("a held-back notice is recorded and nothing is shown", { options: { engine: "rules", holdout: 0.5 } }, async ($, on) => {
+  const w = world(on);
+  await quietStart($, "auto");
+  // The coin is random: repeat with a new prompt until one moment is held back.
+  for (let i = 0; i < 40 && !decisions(w).some((d) => d["holdout"] === true); i++) {
+    await $.turn.start({ text: "make the cart tests pass", turnId: `t${i}` });
+    for (let n = 0; n < 2; n++) await failThreeTimes($, w);
+    await nextStep($, w);
+  }
+  const all = decisions(w);
+  const held = all.filter((d) => d["holdout"] === true);
+  expect(held.length).toBe(1);
+  expect(held[0]?.["reason"]).toBe("notice_holdout");
+  expect(w.toasts.length).toBe(all.length - 1);
+});
+
+test("a subagent's notice says so", RULES, async ($, on) => {
+  const w = world(on);
+  await start($);
+  await $.classic.PostToolUse({ tool_name: "Read", tool_input: {}, tool_response: {}, tool_use_id: "toolu_y", permission_mode: "bypassPermissions", agent_id: "agent-9" });
+  await failThreeTimes($, w, "agent-9");
+  await $.tool.check({ tool: "Bash", input: { command: COMMAND }, tool_use_id: "toolu_s", agentId: "agent-9" } as never);
+  await w.clock.settle();
+  expect(w.toasts[0] ?? "").toContain("a subagent may be stuck");
+});
+
+test("with no permission mode reported (an organization that manages Claude Code), a notice and no question", RULES, async ($, on) => {
   const w = world(on);
   await $.session.start({ cwd: "/work/shop", surface: "terminal", isInteractive: true });
   await failThreeTimes($, w);
-  expect((await $.tool.check({ tool: "Bash", input: { command: COMMAND }, tool_use_id: "toolu_4" })).decision).toBe("allow");
-  // Once Claude Code reports a mode with a dialog, the check runs.
+  expect(await nextStep($, w)).toBe("allow");
+  expect(w.toasts.length).toBe(1);
+  // Once Claude Code reports a mode with a dialog, the next check asks.
+  for (let i = 0; i < 2; i++) await failThreeTimes($, w);
   await $.classic.PostToolUse({ tool_name: "Bash", tool_input: {}, tool_response: {}, tool_use_id: "toolu_x", permission_mode: "default" });
   expect((await $.tool.check({ tool: "Bash", input: { command: COMMAND }, tool_use_id: "toolu_5" })).decision).toBe("ask");
 });

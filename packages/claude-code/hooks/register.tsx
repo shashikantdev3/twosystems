@@ -3,8 +3,9 @@
 //
 // - Stuck: before a tool call, rule signals are checked; when they fire (and
 //   at most once every five calls per loop), a decision model or the rules
-//   alone judge; when confident, and only in a permission mode where Claude
-//   Code shows its dialog, Claude Code asks the user before the step.
+//   alone judge; when confident, Claude Code asks the user before the step. In
+//   a permission mode with no dialog, a notice on the status line and one toast
+//   say so instead, and the step is not touched (decision 0010).
 // - Fresh start: when a new prompt looks like a different task, or a decision
 //   model finds a large conversation ready for a fresh start, a band above the
 //   prompt (a pane where no band is drawn) offers Clear, Compact or Keep going.
@@ -33,6 +34,7 @@ import {
   asLock,
   type CacheWrite,
   type UserActionKind,
+  ASKING_MODES,
   buildReceipt,
   costNote,
   evaluate,
@@ -44,9 +46,11 @@ import {
   freshStartSignals,
   isNewTopic,
   lockHash,
+  markNotice,
   money,
   requestCost,
   sessionToken,
+  stuckNotice,
   summarizeTasks,
   taskRecord,
   toolCommand,
@@ -56,8 +60,8 @@ import {
 } from "./core/portable.js";
 import { EventLog, type LogFiles, homeFolder } from "./plugin/eventlog.js";
 import { type Settings, makeEngine, readSettings, thresholdsFor } from "./plugin/settings.js";
-import { type FollowUp, type PendingAsk, Tracker, askOutcome, stableJson } from "./plugin/tracker.js";
-import { bandMessage, excerpt, receiptLine, statusText, stuckReason } from "./plugin/text.js";
+import { type FollowUp, type PendingAsk, Tracker, type Watch, askOutcome, stableJson } from "./plugin/tracker.js";
+import { bandMessage, excerpt, receiptLine, statusText, stuckReason, stuckStatus } from "./plugin/text.js";
 import { VERSION } from "./plugin/version.js";
 
 type Host = EngineInterface;
@@ -70,8 +74,6 @@ const PANE = "twosystems";
 const AGENT = "claude-code" as const;
 const MANUAL_HOOKS_WARNING =
   "your settings also run `twosystems hook`. Remove those hooks: this plugin does the same job, and with both you may be asked twice.";
-/** Permission modes in which an "ask" reaches the user as Claude Code's dialog. */
-const ASKING_MODES = new Set(["default", "acceptEdits", "plan"]);
 /** Tools that are themselves a question to the user; never ask before them. */
 const QUESTION_TOOLS = new Set(["AskUserQuestion", "ExitPlanMode", "EnterPlanMode"]);
 /** An @ mention, which a re-sent prompt would not expand, so such prompts are never held. */
@@ -104,6 +106,8 @@ let log = new EventLog(null);
 let home: string | null = null;
 let agentVersion: string | undefined;
 let running = false;
+/** Whether the plugin's status line shows something, so it can be cleared. */
+let statusUp = false;
 const warnings: string[] = [];
 let started: Promise<void> | null = null;
 /** A fitted decisions.lock from the data folder, read once per load; null for the built-in thresholds. */
@@ -111,7 +115,7 @@ let fitted: LoadedLock | null = null;
 /**
  * The latest permission mode Claude Code reported for each loop. Where an
  * organization manages Claude Code, these reports do not reach a plugin the
- * person installed; with no mode known, the stuck check stays silent rather
+ * person installed; with no mode known, the stuck check gives a notice rather
  * than guess, because an "ask" in a mode without a dialog could block a step.
  */
 const modeByLoop = new Map<string, string>();
@@ -127,9 +131,17 @@ function noteMode(e: { permission_mode?: string; agent_id?: string }): void {
   if (modeByLoop.size > 64) modeByLoop.delete(modeByLoop.keys().next().value as string);
 }
 
-/** Write a stuck decision once its question is settled, and the user's answer when they saw it. */
+/** Claude Code's dialog shows a stuck question: correct its record, which was written as not shown. */
+function askShown($: Host, pending: PendingAsk): void {
+  pending.shown = true;
+  tracker.countAsked();
+  if (pending.reason === undefined) delete pending.event.decision.reason;
+  else pending.event.decision.reason = pending.reason;
+  void log.replace(hostFiles($), pending.event);
+}
+
+/** Record the user's answer to a stuck question, when they saw it. */
 async function settleAsk($: Host, pending: PendingAsk, outcome: UserActionKind): Promise<void> {
-  await record($, { signals: [], event: pending.event }, pending.shown);
   if (pending.shown) await recordAction($, pending.session, pending.decisionId, outcome);
 }
 
@@ -236,17 +248,23 @@ function cacheWrite(): CacheWrite {
   return settings.cacheTtlSeconds >= 3600 ? "1h" : "5m";
 }
 
-/** The status line: the running task, then what twosystems itself did. */
+/** The status line: a stuck notice while it lasts, the running task, then what twosystems itself did. */
 async function showStatus($: Host): Promise<void> {
   const task = tracker.task;
-  const parts: string[] = [];
+  const parts: string[] = tracker.notice === null ? [] : [tracker.notice.text];
   if (task !== null && task.requests > 0) {
     const cost = task.requests > task.unpriced ? `, ${money(task.costUsd)} at API prices` : "";
     parts.push(`task ${formatDuration(task.lastAt - task.startedAt)}, ${formatTokens(task.tokens)} tokens${cost}`);
   }
   if (tracker.totals.checks > 0) parts.push(`${tracker.totals.checks} ${tracker.totals.checks === 1 ? "check" : "checks"}, ${money(tracker.totals.costUsd)}`);
-  if (parts.length === 0 || !(await hasPerson($))) return;
-  $.ui.status(`twosystems: ${parts.join(" · ")}`);
+  if ((parts.length === 0 && !statusUp) || !(await hasPerson($))) return;
+  statusUp = parts.length > 0;
+  $.ui.status(statusUp ? `twosystems: ${parts.join(" · ")}` : undefined);
+}
+
+/** Take the stuck notice off the status line once the agent is past it. */
+async function dropEndedNotice($: Host): Promise<void> {
+  if (tracker.noticeEnded()) await showStatus($).catch(() => undefined);
 }
 
 /** Start a task when a main-loop prompt opens one: the first, the first after /clear, or one on a new topic. */
@@ -263,7 +281,8 @@ function inTask(event: TwoSystemsEvent & { type: "usage" }, at: number): void {
   const task = tracker.task;
   if (task === null) return;
   event.task_id = task.id;
-  const u = event.usage;
+  // A compaction names no model; like the receipt, price it as the conversation's latest one.
+  const u = event.usage.model === undefined && tracker.model !== undefined ? { ...event.usage, model: tracker.model } : event.usage;
   tracker.countRequest(at, (u.input_tokens ?? 0) + (u.output_tokens ?? 0) + (u.cache_read_tokens ?? 0) + (u.cache_write_tokens ?? 0), requestCost(u, cacheWrite()));
 }
 
@@ -295,18 +314,48 @@ async function decide($: Host, name: DecisionName, observations: readonly Observ
 }
 
 /**
+ * The stuck check in a permission mode where Claude Code shows no dialog. It
+ * runs beside the step, which has already been let through as Claude Code
+ * decided, and at most puts a notice up: a status line entry and one toast.
+ */
+async function noticeCheck($: Host, agentId: string | undefined, evidence: readonly Observation[], watch: Watch): Promise<void> {
+  const subagent = agentId !== undefined;
+  let decided = false;
+  let shown = false;
+  let at = await $.clock.now();
+  try {
+    const { evaluation, now } = await decide($, "stuck", evidence);
+    at = now;
+    if (evaluation.event === undefined) return;
+    decided = true;
+    const act = evaluation.event.decision.band === "act";
+    // Shown or held back on purpose, these failures had their one coin flip.
+    if (act && !watch.over) tracker.loop(agentId).noticed.push(watch.key);
+    if (evaluation.show === "pause") shown = tracker.showNotice(watch, stuckStatus(evaluation.signals, subagent));
+    if (shown) $.ui.toast(stuckNotice(evaluation.signals, subagent), { timeoutMs: 10_000 });
+    markNotice(evaluation.event.decision, shown);
+    // A check that stayed silent, in a mode chosen to be left alone, is not worth a line under the answer.
+    await record($, evaluation, true, act);
+  } finally {
+    if (!shown) tracker.endWatches(watch.agent, (w) => w === watch);
+    tracker.finishStuckCheck(agentId, decided, at);
+  }
+}
+
+/**
  * Record a decision. When a suggestion chosen to be shown could not reach the
  * user because the moment had passed (a turn started, another suggestion
  * holds the band, no surface draws, no dialog appeared), it is marked
  * "not_shown": the receipt does not count it as seen, but keeps it in the
- * comparison with the held-out moments, as the coin flip assigned it.
+ * comparison with the held-out moments, as the coin flip assigned it. `line`
+ * is false for a check the line under the answer should not mention.
  */
-async function record($: Host, evaluation: Evaluation, moment: boolean): Promise<void> {
+async function record($: Host, evaluation: Evaluation, moment: boolean, line = true): Promise<void> {
   const event = evaluation.event;
   if (event === undefined) return;
   const due = event.decision.band === "act" && event.decision.suggestion !== undefined && event.decision.holdout !== true;
   if (!moment && due) event.decision.reason = "not_shown";
-  tracker.countCheck(event.decision.cost_usd);
+  tracker.countCheck(event.decision.cost_usd, line);
   write($, [event]);
   await showStatus($);
 }
@@ -587,10 +636,7 @@ export const register: Register = (on, received) => {
       // A hook beneath (a settings hook, another plugin) that answered the request means no dialog appears.
       const answered = result.decision !== undefined || result.block !== undefined || result.preventContinuation !== undefined;
       const pending = answered ? undefined : tracker.askFor(e.agent_id, e.tool_name, e.tool_input);
-      if (pending !== undefined) {
-        pending.shown = true;
-        tracker.countAsked();
-      }
+      if (pending !== undefined) askShown($, pending);
     } catch {
       // Observation only.
     }
@@ -607,6 +653,7 @@ export const register: Register = (on, received) => {
       if (e.agentId === undefined) {
         running = true;
       }
+      await dropEndedNotice($);
     } catch {
       // Observation only.
     }
@@ -631,6 +678,7 @@ export const register: Register = (on, received) => {
       const files = ok ? toolFiles(e.tool, input) : undefined;
       if (files !== undefined) observation.files = files;
       tracker.remember(e.agentId, observation);
+      await dropEndedNotice($);
       const pending = tracker.pendingAsks.get(e.tool_use_id);
       if (pending !== undefined) {
         tracker.pendingAsks.delete(e.tool_use_id);
@@ -642,15 +690,24 @@ export const register: Register = (on, received) => {
     return result;
   }).catch(($, e, next) => next(e));
 
-  // The stuck check: Claude Code asks the user before this step when the agent seems stuck.
+  // The stuck check: when the agent seems stuck, Claude Code asks the user before
+  // this step, or a notice says so where Claude Code would not ask.
   on("tool.check", async ($, e, next) => {
     const verdict = await next(e);
     if (e.tool_use_id === undefined || verdict.decision === "deny" || QUESTION_TOOLS.has(e.tool)) return verdict;
     await ready($);
     const mode = modeOf(e.agentId);
-    if (mode === undefined || !ASKING_MODES.has(mode) || !(await hasPerson($))) return verdict;
-    const evidence = tracker.claimStuckCheck(e.agentId);
+    const notice = mode === undefined || !ASKING_MODES.has(mode);
+    if ((notice && !settings.stuckNotice) || !(await hasPerson($))) return verdict;
+    const evidence = tracker.claimStuckCheck(e.agentId, notice);
     if (evidence === null) return verdict;
+    if (notice) {
+      const watch = tracker.watch(e.agentId, evidence);
+      $.clock.after(0, () => {
+        void noticeCheck($, e.agentId, evidence, watch).catch(() => undefined);
+      });
+      return verdict;
+    }
     let decided = false;
     let at = await $.clock.now();
     try {
@@ -661,6 +718,8 @@ export const register: Register = (on, received) => {
         // Held out on purpose, or not confident: recorded now. A held-out moment had its dialog to stand in for.
         await record($, evaluation, true);
       } else {
+        const lastReason = evaluation.event.decision.reason;
+        await record($, evaluation, false);
         tracker.pendingAsks.set(e.tool_use_id, {
           decisionId: evaluation.event.id,
           session,
@@ -668,6 +727,7 @@ export const register: Register = (on, received) => {
           tool: e.tool,
           input: stableJson(e.input),
           event: evaluation.event,
+          ...(lastReason === undefined ? {} : { reason: lastReason }),
           shown: false,
         });
         const reason = stuckReason(evaluation.signals);
@@ -689,6 +749,7 @@ export const register: Register = (on, received) => {
         const at = await $.clock.now();
         const usage = response.usage;
         const subagent = e.agentId !== undefined;
+        if (!subagent) tracker.model = usage.model;
         const event = exactUsageRecord({ ...source(), session: await sessionId($) }, at, {
           model: usage.model,
           inputTokens: usage.input_tokens,
@@ -726,6 +787,8 @@ export const register: Register = (on, received) => {
       if (e.isAborted) {
         for (const pending of tracker.takeAsksOf(e.agentId)) await settleAsk($, pending, "stop");
       }
+      tracker.endWatches(tracker.key(e.agentId));
+      await dropEndedNotice($);
       if (e.agentId !== undefined) return result;
       running = false;
       if (!e.isAborted) tracker.remember(undefined, { kind: "answer", at: await $.clock.now(), words: wordsOf(e.answer ?? "") });
@@ -825,6 +888,7 @@ export const register: Register = (on, received) => {
         const follow = tracker.takeFollowUp(await $.clock.now());
         if (e.reason === "clear") await tookFreshStart($, follow, "clear");
         tracker.cleared(e.reason);
+        await dropEndedNotice($);
       }
       // Questions still open when the conversation ends were not answered with Yes.
       for (const pending of tracker.takeAsksOf("every")) await settleAsk($, pending, "stop");
@@ -900,7 +964,10 @@ export const register: Register = (on, received) => {
     const parts = [statusText(settings, label, engine.remote, tracker.totals, [...warnings, ...log.problems.slice(-3)], fitted === null ? null : { lock: fitted.lock, engine: engine.info })];
     const now = await $.clock.now();
     const { events, skipped, notes } = await log.readAll(hostFiles($), home);
-    const receipt = buildReceipt(events.filter((event) => Date.parse(event.ts) >= now - days * 86_400_000));
+    const receipt = buildReceipt(
+      events.filter((event) => Date.parse(event.ts) >= now - days * 86_400_000),
+      { cacheWrite: cacheWrite() },
+    );
     parts.push(formatReceipt(receipt, days));
     const session = sessionToken(await sessionId($));
     const tasks = summarizeTasks(events, { cacheWrite: cacheWrite() }).filter((t) => t.session === session);
