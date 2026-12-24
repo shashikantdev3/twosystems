@@ -4,7 +4,7 @@
 
 Created and maintained by **[Shashikant](https://github.com/shashikantdev3)**. Apache License 2.0.
 
-> **Alpha (0.1.0-alpha.4).** Built and tested with Claude Code 2.1.303's plugin test kit, and checked with real model requests, but not yet used for long in daily work. Thresholds are cautious defaults until you fit your own (see Settings). Feedback and issues: https://github.com/shashikantdev3/twosystems/issues
+> **Alpha (0.1.0-alpha.5).** Built and tested with Claude Code 2.1.303's plugin test kit, and checked with real model requests, but not yet used for long in daily work. Thresholds are cautious defaults until you fit your own (see Settings). Feedback and issues: https://github.com/shashikantdev3/twosystems/issues
 
 ## Install
 

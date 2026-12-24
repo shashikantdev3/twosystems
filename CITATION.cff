@@ -8,8 +8,8 @@ authors:
 repository-code: "https://github.com/shashikantdev3/twosystems"
 url: "https://github.com/shashikantdev3/twosystems"
 license: Apache-2.0
-version: 0.1.0-alpha.4
-date-released: "2026-12-12"
+version: 0.1.0-alpha.5
+date-released: "2026-12-25"
 abstract: >-
   twosystems watches AI coding agent sessions (Claude Code, GitHub Copilot,
   Codex), notices when the agent is stuck or when the work has moved on,
