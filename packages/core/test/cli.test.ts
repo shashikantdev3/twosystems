@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { copyFile, mkdir, mkdtemp, readFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -107,6 +107,26 @@ test("hook processes running at the same time do not lose each other's notes", a
   const { loadNotes } = await import("../src/sessions.js");
   const notes = await loadNotes(join(home, "sessions"), "claude-code", "par");
   assert.equal(notes.toolCalls, 10);
+});
+
+test("a hook that cannot read its notes ends quietly, says why in the log and changes nothing", async () => {
+  const failure = JSON.stringify({ session_id: "held", hook_event_name: "PostToolUseFailure", tool_name: "Bash", tool_use_id: "t1", tool_input: { command: "npm test" }, error: "AssertionError: 500" });
+  const { home } = await run(["hook", "--agent", "claude-code"], failure);
+  const dir = join(home, "sessions");
+  const [name] = (await readdir(dir)).filter((f) => f.endsWith(".json"));
+  assert.ok(name !== undefined);
+  const before = await readFile(join(dir, name), "utf8");
+  assert.match(before, /"toolCalls":1/);
+  // The next hook finds its notes held by another program, for as long as it tries.
+  const held = `import { promises as fsp } from "node:fs"; import { syncBuiltinESMExports } from "node:module";
+    const real = fsp.readFile;
+    fsp.readFile = (path, ...rest) => String(path).endsWith(${JSON.stringify(name)}) ? Promise.reject(Object.assign(new Error("EBUSY: held"), { code: "EBUSY" })) : real(path, ...rest);
+    syncBuiltinESMExports();`;
+  const r = await run(["hook", "--agent", "claude-code"], failure, { TWOSYSTEMS_HOME: home, NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(held)}` });
+  assert.equal(r.code, 0, r.err);
+  assert.deepEqual(JSON.parse(r.out), {});
+  assert.equal(await readFile(join(dir, name), "utf8"), before);
+  assert.match(await readFile(join(home, "twosystems.log"), "utf8"), /hook: EBUSY/);
 });
 
 test("tasks lists each task's time, tokens and cost, and checks its options", async () => {
