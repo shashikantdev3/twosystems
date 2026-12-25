@@ -73,12 +73,12 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@v7
+      # Trusted publishing needs npm 11.5.1 or newer. Every Node 24 from 24.5.0 on
+      # brings one, so no other npm is installed in this job.
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: ^24.5.0
           registry-url: https://registry.npmjs.org
-      # Trusted publishing needs npm 11.5.1 or newer.
-      - run: npm install --global npm@latest
       - run: npm ci
       - run: npm run build
       # The very first version of a new npm package has to be published by hand,
