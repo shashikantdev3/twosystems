@@ -43,7 +43,7 @@ The two long poles are labelling real sessions for calibration and collecting en
 
 **Exit checks:** `claude plugin validate --strict` and `claude plugin test` pass; installs from GitHub on a clean Windows machine; three days of daily use without errors.
 
-**As built (19 October 2026):** a mod (decision 0006) with the portable core copied in. The stuck check asks through Claude Code's own permission dialog, whose No covers both stop and add a hint, and only in the permission modes that show it. The band draws in the terminal and the Desktop app; VS Code gets a pane. The receipt line appears only under the next answer after twosystems did something. Until calibration, the false-alarm level is a plain shift of the built-in thresholds. Added beyond the plan: a new-task prompt in a large conversation is held until the user chooses. Validate, 59 plugin tests (Linux and Windows), a real model request and a live terminal check of the permission dialog pass, after three checker rounds (the first found four blockers, all fixed); the Windows install and three days of daily use are the author's to run.
+**As built (19 October 2026):** a mod (decision 0006) with the portable core copied in. The stuck check asks through Claude Code's own permission dialog, whose No covers both stop and add a hint, and only in the default, accept-edits and plan modes. The band draws in the terminal and the Desktop app; VS Code gets a pane. The receipt line appears only under the next answer after twosystems did something. Until calibration, the false-alarm level is a plain shift of the built-in thresholds. Added beyond the plan: a new-task prompt in a large conversation is held until the user chooses. Validate, 59 plugin tests (Linux and Windows), a real model request and a live terminal check of the permission dialog pass, after three checker rounds (the first found four blockers, all fixed); the Windows install and three days of daily use are the author's to run.
 
 ## Sprint 3: Calibration kit (Python)
 
@@ -68,7 +68,7 @@ The two long poles are labelling real sessions for calibration and collecting en
 - A small baseline pilot to measure the cost per run before the full study.
 - Later in this track: tips after a task on how it could have used fewer tokens, each backed by evidence from the session and labelled as an estimate; then the full study and a write-up.
 
-**As built so far (25 December 2026):** the task meter and the harness are done and tested. The pilot has not run: it needs an API budget. Built alongside: a stuck notice for the modes without a dialog (decision 0010).
+**As built so far (25 December 2026):** the task meter and the harness are done and tested. The pilot has not run: it needs an API budget. Built alongside: a stuck notice for the modes where twosystems does not ask (decision 0010).
 
 **Exit checks:** the task meter matches a hand count on a recorded session; one task runs through the harness with the tool off and on and records the provider's usage; the pilot reports its cost per run and pass rate.
 

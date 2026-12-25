@@ -15,6 +15,7 @@ The bootstrap interval also did not hold with a small holdout. Simulated with no
 ## Decision
 
 - Outcomes are priced at the published API prices, with subagents and compactions. If any request has no known price, the whole comparison falls back to tokens and names the model.
+- Only sessions in which every request is recorded take part, which today means the Claude Code plugin's.
 - The cost of every check is spread over the suggestions chosen to be shown and taken off.
 - The interval comes from drawing the holdout again on the recorded costs (a randomization test, inverted).
 - The receipt says when suggestions cost more.

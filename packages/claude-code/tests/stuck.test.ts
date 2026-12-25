@@ -1,5 +1,5 @@
 // The stuck check: repeated failures lead to Claude Code's own dialog asking
-// before the next step, only where that dialog is shown, and only answers the
+// before the next step, only in the modes chosen for it, and only answers the
 // user gave are recorded. Part of twosystems, created by Shashikant.
 import { type Engine, expect, test } from "claude-code/testing";
 import { defaultLock } from "../hooks/core/portable.js";
@@ -19,7 +19,7 @@ async function failThreeTimes($: Engine, w: World, agentId?: string): Promise<vo
   }
 }
 
-/** A session in a permission mode where Claude Code shows no dialog. */
+/** A session in a permission mode where twosystems does not ask. */
 async function quietStart($: Engine, mode: string): Promise<void> {
   await start($);
   await $.classic.UserPromptSubmit({ prompt: "make the cart tests pass", permission_mode: mode });
@@ -237,7 +237,7 @@ test("with no permission mode reported (an organization that manages Claude Code
   await failThreeTimes($, w);
   expect(await nextStep($, w)).toBe("allow");
   expect(w.toasts.length).toBe(1);
-  // Once Claude Code reports a mode with a dialog, the next check asks.
+  // Once Claude Code reports a mode where twosystems asks, the next check asks.
   for (let i = 0; i < 2; i++) await failThreeTimes($, w);
   await $.classic.PostToolUse({ tool_name: "Bash", tool_input: {}, tool_response: {}, tool_use_id: "toolu_x", permission_mode: "default" });
   expect((await $.tool.check({ tool: "Bash", input: { command: COMMAND }, tool_use_id: "toolu_5" })).decision).toBe("ask");

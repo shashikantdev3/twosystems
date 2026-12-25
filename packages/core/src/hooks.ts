@@ -181,14 +181,17 @@ export function parseHookPayload(payload: unknown, eventFlag: string | undefined
 export type HookOutput = Record<string, unknown>;
 
 /**
- * True when an "ask" before a tool call reaches the user as a question. Codex
- * does not support it: it reports the hook as failed and carries on. In Claude
- * Code it depends on the permission mode: don't-ask mode denies the call. An
- * agent that names no mode is taken to ask.
+ * True when twosystems asks before a tool call instead of showing a notice
+ * (decision 0010). Codex does not support an "ask": it reports the hook as failed
+ * and carries on. In Claude Code it depends on the permission mode, and without a
+ * known mode it does not ask. Other agents name no mode and are taken to ask.
+ * What the input does not say: in `claude -p` and the Agent SDK nobody can
+ * answer, so Claude Code denies the call in any mode.
  */
 export function canAsk(agent: Agent, input: HookInput): boolean {
   if (agent === "codex") return false;
-  return input.permissionMode === undefined || ASKING_MODES.has(input.permissionMode);
+  if (input.permissionMode === undefined) return agent !== "claude-code";
+  return ASKING_MODES.has(input.permissionMode);
 }
 
 /**

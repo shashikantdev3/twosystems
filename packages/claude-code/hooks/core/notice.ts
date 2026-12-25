@@ -1,10 +1,13 @@
-// The stuck notice (decision 0010): where the agent shows no permission dialog,
-// twosystems shows a message and changes nothing. A notice is never answered,
+// The stuck notice (decision 0010): where twosystems does not ask before a step,
+// it shows a message and changes nothing. A notice is never answered,
 // so the record's reason says that it was one, and the receipt counts it apart.
 // Part of twosystems, created by Shashikant.
 import type { Decision } from "./model.js";
 
-/** Permission modes in which an "ask" reaches the user as a dialog. In the others it could block the step or be dropped. */
+/**
+ * Permission modes in which twosystems asks. People choose auto and bypass modes
+ * to be interrupted less, and in don't-ask mode Claude Code denies the call.
+ */
 export const ASKING_MODES: ReadonlySet<string> = new Set(["default", "acceptEdits", "plan"]);
 
 /** Reason codes of a stuck suggestion made as a notice: shown, held back on purpose, or due but never shown. */

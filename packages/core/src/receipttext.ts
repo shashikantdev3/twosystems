@@ -24,7 +24,7 @@ export function formatReceipt(r: Receipt, days: number | undefined): string {
   lines.push(`Estimated tokens saved:  ${r.estimatedTokensSaved.toLocaleString("en-US")} (an estimate, not a measurement)`);
   const v = r.verified;
   if (v.status === "not_enough_data") {
-    lines.push(`Verified saving:         not enough data yet (${v.shown} chosen to show and ${v.heldOut} held back; ${v.needed} of each needed)`);
+    lines.push(`Verified saving:         not enough data yet (${v.shown} chosen to show and ${v.heldOut} held back with complete usage; ${v.needed} of each needed)`);
   } else {
     const fmt = (x: number) => (v.unit === "usd" ? money(x) : `${Math.round(x).toLocaleString("en-US")} tokens`);
     const range = `95% interval ${fmt(v.perMoment.low)} to ${fmt(v.perMoment.high)}`;

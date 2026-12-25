@@ -10,7 +10,9 @@ The receipt shows three figures. The own cost is exact. The estimate is a rough 
 
 A moment stays on the side the draw put it, even when the suggestion could not appear in time or nobody followed it. Dropping such moments from one side only would tilt the result.
 
-Only usage the agent reported exactly is counted, so today this covers Claude Code sessions with the plugin. If a request in the comparison ran on a model with no known price, the figure is given in tokens and names the model. Tokens are a weaker measure, because a cache read costs a tenth to a fortieth of fresh input.
+Only sessions in which every request is recorded are counted. Today those are Claude Code sessions with the plugin, whose usage records name their task. The hook command sees only the last request of a turn, so with the hook command alone the receipt keeps saying "not enough data". Whether a session counts is decided by what was recorded before the moment, never by what came after the draw. If the plugin reloads in the middle of a turn, the rest of that turn is not counted, on either side.
+
+If a request in the comparison ran on a model with no known price, the figure is given in tokens and names the model. Tokens are a weaker measure, because a cache read costs a tenth to a fortieth of fresh input.
 
 ## When a figure appears
 
@@ -32,11 +34,12 @@ Simulated 2,000 times or more per column, with uneven costs that come in cluster
 | No effect: wrongly reports a saving | 1.9% | 2.0% | 2.5% |
 | Suggestions cut the next hour's cost by 30%: finds the saving | 19% | 35% | as high as possible |
 
-So a figure can be trusted when it appears, and its absence says little. Most real savings will read "no clear effect yet" for a long time. A larger holdout share gets there sooner and withholds more useful suggestions.
+So a figure that appears is seldom luck, and its absence says little. Luck is not the only way to be wrong: read the limits below, the first one above all. Most real savings will read "no clear effect yet" for a long time. A larger holdout share gets there sooner and withholds more useful suggestions.
 
 ## What it does not tell you
 
-- **It is not your bill on a Claude plan.** It is what the same requests cost through the API.
+- **A question that waits looks like a saving.** The 60 minutes start at the check. A question, or a prompt held for your choice, pauses the work until you answer; a moment held back on purpose does not. So a late answer leaves less work inside the hour. In a made-up log with the same steady work on both sides, answering every question after five minutes was enough for a false "verified saving". Starting the hour at the answer instead is wrong in the other direction when you would have been away anyway. If you often leave questions waiting, do not trust the figure. A notice pauses nothing and does not have this problem.
+- **It is not your bill on a Claude plan.** It is what the same requests cost through the API at standard prices. Fast mode is priced as standard, so its cost reads too low. Cache writes of subagents and compactions are priced at five minutes, Claude Code's default, even if you changed that.
 - **It is an average over all kinds of suggestion**, stuck and fresh start together.
 - **Looking often finds luck.** The error rates above hold for one look. Someone who opens the receipt every day and stops at the first good one will be fooled more often.
 - **Changing the holdout share half-way** mixes periods with different shares, and a change in how you work between them can look like an effect. Start a new period (`--days`) after a change.

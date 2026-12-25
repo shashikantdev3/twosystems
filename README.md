@@ -18,7 +18,7 @@ Many tools promise to cut tokens, but a tool's own counter is not your bill. In 
 
 ## What twosystems does
 
-1. **Stuck check.** When the agent keeps running the same failing command or meeting the same error, twosystems asks you before its next step: allow it to keep going, or deny it and give the agent a hint. Where the agent has no dialog to ask in (auto, don't-ask and bypass modes in Claude Code, and Codex) it shows a notice and leaves the step alone. Calibration lets you decide how rare a false alarm must be. **Not proven:** on 355 public labelled runs, 59% of the runs the plain rules flagged were really stuck, against 68% when simply counting steps, and the difference is not significant ([measurement](docs/stuck-check-measured.md)).
+1. **Stuck check.** When the agent keeps running the same failing command or meeting the same error, twosystems asks you before its next step: allow it to keep going, or deny it and give the agent a hint. In Claude Code's auto, don't-ask and bypass modes, and in Codex, it does not ask: it shows a notice and never blocks the step. Calibration lets you decide how rare a false alarm must be. **Not proven:** on 355 public labelled runs, 59% of the runs the plain rules flagged were really stuck, against 68% when simply counting steps, and the difference is not significant ([measurement](docs/stuck-check-measured.md)).
 2. **Fresh-start check.** When a new prompt looks like a different task, it suggests clearing or compacting and lets you choose. With a decision model it also looks at large conversations after a turn. See [what works without a model](#what-works-without-a-model).
 3. **Receipt.** It reports its own cost, an estimate of tokens saved, and a verified saving in dollars at API prices, after its own cost. The verified figure comes from a small random holdout: for about one moment in ten, twosystems stays silent on purpose, so the hour after can be compared with and without a suggestion. It needs about 200 confident moments, and it also says when suggestions cost more than they saved. [How it is measured](docs/verified-saving.md). Recovery cost (tokens spent rebuilding context after a fresh start) is planned for Sprint 5.
 4. **Task meter.** It shows how long each task took, how many tokens it used and what that would cost at API prices: in the Claude Code status line and `/twosystems`, and with `twosystems tasks`. A task starts at the first prompt, after `/clear`, or at a prompt on a new topic. On a Claude plan you pay the plan; the cost shows what the same work would cost through the API.
@@ -66,7 +66,7 @@ With no key and no local model, twosystems runs on plain rules. Nothing leaves y
 
 - The new-task check starts at **20,000 tokens** of conversation. That count includes the system prompt and the tools your agent loads, so with many tools or connectors a session can be past it from the first prompt.
 - In Claude Code, the new-task check runs on prompts typed in the **terminal**, where a prompt can be held until you choose. In the Desktop app and VS Code prompts are not held, so with rules only there is no fresh-start suggestion there. The stuck check, the task meter and the receipt work in all of them.
-- In auto, don't-ask and bypass modes Claude Code shows no dialog to ask in, so the stuck check shows a notice there: a status line entry and one short message per loop. It never stops or delays a step ([decision 0010](docs/decisions/0010-stuck-notice-where-nothing-asks.md)).
+- In auto, don't-ask and bypass modes the stuck check does not ask. People choose auto and bypass modes to be interrupted less, and in don't-ask mode Claude Code denies a step that would prompt. The plugin shows a notice there: a status line entry and one short message per loop. It never stops or delays a step ([decision 0010](docs/decisions/0010-stuck-notice-where-nothing-asks.md)).
 - A higher false-alarm level in the plugin's settings makes the rules speak sooner. At "high" a large conversation is enough by itself, and that will often be wrong.
 
 ## Where it will run
@@ -83,7 +83,7 @@ With no key and no local model, twosystems runs on plain rules. Nothing leaves y
 ## Honest limits
 
 - It cannot change token use inside the ChatGPT or Claude.ai web apps.
-- GitHub Copilot does not give hooks or extensions exact token counts, so receipts for Copilot sessions are estimates. Claude Code receipts can be verified.
+- GitHub Copilot does not give hooks or extensions exact token counts, so receipts for Copilot sessions are estimates. Claude Code receipts can be verified with the plugin, which records every request; the hook command sees only the last request of a turn, so its receipts cannot.
 - It does not trim tool output. One independent test found that this kind of saving did not lower cost per task.
 - In the Copilot CLI's autopilot mode and the Copilot cloud agent, a question before a step counts as a denial, and hooks cannot see that mode. Do not install the hook file there.
 - Savings depend on how you work. Long sessions and frequent task switching benefit most; short, single-task sessions benefit very little.

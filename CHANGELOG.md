@@ -8,11 +8,11 @@ All notable changes to twosystems are recorded here. The format follows
 
 ## [0.1.0-alpha.5] - 2026-12-25
 
-npm `twosystems` 0.1.0-alpha.5, PyPI `twosystems` 0.1.0a5 and the Claude Code plugin 0.1.0-alpha.5: a stuck notice where nothing asks, a verified saving in dollars, and the measurement that ended feature work. On npm and PyPI this version also brings the changes of 0.1.0-alpha.4, which was never published there.
+npm `twosystems` 0.1.0-alpha.5, PyPI `twosystems` 0.1.0a5 and the Claude Code plugin 0.1.0-alpha.5: a stuck notice in the modes where twosystems does not ask, a verified saving in dollars, and the measurement that ended feature work. On npm and PyPI this version also brings the changes of 0.1.0-alpha.4, which was never published there.
 
 ### Added
 
-- **A stuck notice where nothing asks** (decision 0010). In auto, don't-ask and bypass modes, and where the permission mode is not known, the Claude Code plugin shows a status line entry and one short message when the agent seems stuck. It runs beside the step and never stops or delays it, speaks once per loop, and has its own setting (`stuck_notice`, on by default). It is recorded with the reason `notice`, `notice_holdout` or `notice_not_shown`, takes part in the holdout, and is never counted as taken or declined.
+- **A stuck notice where twosystems does not ask** (decision 0010). People choose auto and bypass modes to be interrupted less, and don't-ask mode denies a step that would prompt. In auto, don't-ask and bypass modes, and where the permission mode is not known, the Claude Code plugin shows a status line entry and one short message when the agent seems stuck. It runs beside the step and never stops or delays it, speaks once per loop, and has its own setting (`stuck_notice`, on by default). It is recorded with the reason `notice`, `notice_holdout` or `notice_not_shown`, takes part in the holdout, and is never counted as taken or declined.
 - The receipt says when suggestions cost more than they saved, and how many suggestions were only a notice.
 - [docs/stuck-check-measured.md](docs/stuck-check-measured.md): the plain stuck rules measured on 355 public labelled runs. They are not shown to be better than counting steps (59% against 68% of flagged runs really stuck, difference not significant), so feature work stops. The plan and the scripts are in `bench/stuck-rules/`.
 - [docs/verified-saving.md](docs/verified-saving.md): how the verified saving is measured, how often it is wrong in simulation, and what it cannot tell you.
@@ -21,14 +21,18 @@ npm `twosystems` 0.1.0-alpha.5, PyPI `twosystems` 0.1.0a5 and the Claude Code pl
 ### Changed
 
 - **The verified saving is in dollars at API prices, after our own cost** (decision 0011). It was in raw tokens, left subagents out, and only printed our own cost next to it. When a request has no known price the figure falls back to tokens and names the model. Figures from earlier versions are not comparable.
+- It counts only sessions in which every request is recorded, which today means the Claude Code plugin's. The hook command records the last request of a turn, so with it alone the receipt says "not enough data".
 - Its 95% interval comes from drawing the holdout again on the recorded costs. In simulations with no effect and one in ten held back, the earlier bootstrap interval reported a cost increase in 9 to 12% of runs, where 2.5% is right.
 - `twosystems moments` keeps stuck moments from every permission mode, so there are more to label.
+- With a remote decision model, the plugin now sends its short redacted summary in auto, don't-ask, bypass and unknown modes too, where it used to make no stuck check. Switching `stuck_notice` off stops that.
+- In the npm package, `RECEIPT_RULES.resamples` is now `RECEIPT_RULES.redraws`.
 
 ### Fixed
 
-- **The hook command could block a step.** It sent "ask" in every permission mode, and Claude Code's don't-ask mode denies a call that would prompt. It now asks only in the modes with a dialog and shows a note in the others.
+- **The hook command could block a step.** It sent "ask" in every permission mode, and Claude Code's don't-ask mode denies a call that would prompt. It now asks only in the default, accept-edits and plan modes, and shows a note in the others or when the mode is not known. One case is left: in `claude -p` and the Agent SDK Claude Code denies an "ask" in every mode, and the hook cannot see that it runs there. Do not use the hook command there; the plugin makes no checks there.
 - **The Codex stuck check never reached the user**, because Codex hooks do not support "ask". It now shows a note. Still not tried in a live Codex session.
 - A stuck question in the Claude Code plugin is logged when it is asked, not when it is settled. A reload or a crash while the dialog was up used to drop it from one side of the holdout comparison.
+- Cache writes of subagents and compactions are priced at five minutes, Claude Code's default for them. On a Claude plan they were priced as one-hour writes, 60% too much for that part.
 - Compactions, which Claude Code reports without a model, are priced as the conversation's own model instead of being left out of a task's cost.
 - The README and architecture page said System 2 can be switched on. It is not built; they now say so. The roadmap said alpha.4 was on npm and PyPI; both have alpha.3.
 

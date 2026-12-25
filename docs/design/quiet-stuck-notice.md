@@ -1,6 +1,6 @@
 # Design note: a quiet stuck notice where no dialog is shown
 
-**Status:** proposed 12 December 2026, built 25 December 2026. [Decision 0010](../decisions/0010-stuck-notice-where-nothing-asks.md) says what was built; the rest of this note is the proposal as written.
+**Status:** proposed 12 December 2026, built 25 December 2026. [Decision 0010](../decisions/0010-stuck-notice-where-nothing-asks.md) says what was built, and corrects one reason given below: by Claude Code's documentation, auto mode does show the prompt when a hook asks. The rest of this note is the proposal as written.
 
 ## Problem
 
