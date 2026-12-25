@@ -124,7 +124,7 @@ function moment(
  * plugin would have asked its decision model, with the same rules:
  * - stuck, "tool": before a tool call, at most once every five calls, on the
  *   evidence since the last check, when a stuck signal fires, in every
- *   permission mode (a question where Claude Code shows its dialog, else a
+ *   permission mode (a question in the modes where the plugin asks, else a
  *   notice);
  * - fresh start, "turn": when a turn ends and a fresh-start signal fires; once
  *   it has asked, it asks again only after the conversation grew by half;

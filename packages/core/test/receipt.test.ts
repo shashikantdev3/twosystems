@@ -11,8 +11,11 @@ let counter = 0;
 const id = () => `00000000-0000-4000-8000-${(counter++).toString(16).padStart(12, "0")}`;
 const at = (minutes: number) => new Date(T0 + minutes * 60_000).toISOString();
 
+const TASK = "0a7a7a7a-0000-4000-8000-000000000000";
+
+/** One request as the Claude Code plugin records it, with its task. */
 function usage(session: string, minute: number, context: number, cost?: number): TwoSystemsEvent {
-  const u: TwoSystemsEvent = { v: 1, id: id(), ts: at(minute), type: "usage", agent: "claude-code", session, usage: { source: "exact", input_tokens: 100, cache_read_tokens: context, output_tokens: 50, context_tokens: context } };
+  const u: TwoSystemsEvent = { v: 1, id: id(), ts: at(minute), type: "usage", agent: "claude-code", session, task_id: TASK, usage: { source: "exact", input_tokens: 100, cache_read_tokens: context, output_tokens: 50, context_tokens: context } };
   if (cost !== undefined && u.type === "usage") u.usage.cost_usd = cost;
   return u;
 }
@@ -122,10 +125,10 @@ test("the verified figure appears only when the interval clears zero", () => {
     const start = i * 120;
     if (i % 2 === 0) {
       // Held back: the session keeps its big context for the next hour.
-      events.push(decision(`h${i}`, start, true), usage(`h${i}`, start + 5, 150_000, 0.05), usage(`h${i}`, start + 10, 150_000, 0.05));
+      events.push(usage(`h${i}`, start - 1, 150_000, 0.05), decision(`h${i}`, start, true), usage(`h${i}`, start + 5, 150_000, 0.05), usage(`h${i}`, start + 10, 150_000, 0.05));
     } else {
       // Shown: the user cleared, and the new session is cheap.
-      events.push(decision(`s${i}`, start, false), usage(`s${i}-new`, start + 5, 20_000, 0.01), usage(`s${i}-new`, start + 10, 20_000, 0.01 + (i % 3) * 0.001));
+      events.push(usage(`s${i}`, start - 1, 150_000, 0.05), decision(`s${i}`, start, false), usage(`s${i}-new`, start + 5, 20_000, 0.01), usage(`s${i}-new`, start + 10, 20_000, 0.01 + (i % 3) * 0.001));
     }
   }
   const r = buildReceipt(events);
@@ -141,7 +144,7 @@ test("the verified figure appears only when the interval clears zero", () => {
   for (let i = 0; i < 50; i += 1) {
     const start = i * 120;
     const same = 0.02 + (i % 5) * 0.01;
-    noEffect.push(decision(`m${i}`, start, i % 2 === 0), usage(`m${i}`, start + 5, 50_000, same));
+    noEffect.push(usage(`m${i}`, start - 1, 50_000, 0.05), decision(`m${i}`, start, i % 2 === 0), usage(`m${i}`, start + 5, 50_000, same));
   }
   assert.equal(buildReceipt(noEffect).verified.status, "no_clear_effect");
 });
@@ -150,7 +153,7 @@ test("usage outside the hour after a moment does not count, and estimates never 
   const events: TwoSystemsEvent[] = [];
   for (let i = 0; i < 40; i += 1) {
     const start = i * 200;
-    events.push(decision(`m${i}`, start, i % 2 === 0, 0), usage(`m${i}`, start + 30, 1000, 0.01));
+    events.push(usage(`m${i}`, start - 1, 1000, 0.01), decision(`m${i}`, start, i % 2 === 0, 0), usage(`m${i}`, start + 30, 1000, 0.01));
     if (i % 2 === 0) events.push(usage(`m${i}`, start + 61, 900_000, 9));
   }
   const { verified } = buildReceipt(events);
@@ -166,9 +169,31 @@ test("usage outside the hour after a moment does not count, and estimates never 
   assert.deepEqual(buildReceipt(estimates).verified, { status: "not_enough_data", shown: 0, heldOut: 0, needed: RECEIPT_RULES.minPerGroup });
 });
 
+test("only sessions with every request recorded count as verified, not those of the hook command alone", () => {
+  // The hook command records the last request of a turn, exact but without a task.
+  const lastOnly = (u: TwoSystemsEvent): TwoSystemsEvent => {
+    if (u.type === "usage") delete u.task_id;
+    return u;
+  };
+  const hookOnly = Array.from({ length: 60 }, (_, i) => [
+    decision(`k${i}`, i * 120, i % 2 === 0),
+    lastOnly(usage(`k${i}`, i * 120 + 5, 50_000, i % 2 === 0 ? 0.5 : 0.01)),
+  ]).flat();
+  const nothing = { status: "not_enough_data", shown: 0, heldOut: 0, needed: RECEIPT_RULES.minPerGroup };
+  assert.deepEqual(buildReceipt(hookOnly).verified, nothing);
+  assert.match(formatReceipt(buildReceipt(hookOnly), 30), /not enough data yet \(0 chosen to show and 0 held back with complete usage; 20 of each needed\)/);
+
+  // Someone who moved from the hook command to the plugin: only the plugin's sessions count.
+  const plugin = [usage("new", 9_999, 50_000, 0.01), decision("new", 10_000, false)];
+  assert.deepEqual(buildReceipt([...hookOnly, ...plugin]).verified, { ...nothing, shown: 1 });
+  // What comes after the moment may depend on the draw, so it cannot let a moment in.
+  const later = [decision("late", 20_000, false), usage("late", 20_001, 50_000, 0.01)];
+  assert.deepEqual(buildReceipt([...hookOnly, ...plugin, ...later]).verified, { ...nothing, shown: 1 });
+});
+
 /** 25 held-back and 25 shown moments, two hours apart, each followed by what `after` returns. */
 function experiment(after: (heldBack: boolean, minute: number, i: number) => TwoSystemsEvent[], cost = 0): TwoSystemsEvent[] {
-  return Array.from({ length: 50 }, (_, i) => [decision(`m${i}`, i * 120, i % 2 === 0, cost), ...after(i % 2 === 0, i * 120 + 5, i)]).flat();
+  return Array.from({ length: 50 }, (_, i) => [usage(`m${i}`, i * 120 - 1, 10_000, 0.05), decision(`m${i}`, i * 120, i % 2 === 0, cost), ...after(i % 2 === 0, i * 120 + 5, i)]).flat();
 }
 
 function request(session: string, minute: number, model: string | undefined, output: number, subagent = false): TwoSystemsEvent {
@@ -267,7 +292,7 @@ test("a suggestion whose moment passed is not counted as seen, but stays in the 
   const held = decision("q", 0, true);
   const shown = decision("r", 0, false);
   for (const d of [passed, held, shown]) assert.deepEqual(validateEvent(d), { ok: true, errors: [] });
-  const r = buildReceipt([passed, held, shown, usage("p", 1, 10_000)]);
+  const r = buildReceipt([passed, held, shown, usage("p", -1, 10_000), usage("q", -1, 10_000), usage("r", -1, 10_000)]);
   assert.equal(r.decisions.total, 3);
   assert.equal(r.decisions.byBand.act, 3);
   assert.equal(r.decisions.shown, 1);

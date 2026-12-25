@@ -80,7 +80,7 @@ export function priceFor(model: string | undefined, promptTokens = 0): ModelPric
   return price;
 }
 
-/** Which cache lifetime the cache writes were made with. */
+/** Which cache lifetime the main conversation's cache writes were made with. */
 export type CacheWrite = "5m" | "1h";
 
 /** The four token counts of one request, missing counts as 0. */
@@ -103,13 +103,17 @@ function counts(usage: Usage): TokenCounts {
 /**
  * What one request cost at API prices, or undefined when its model is not in
  * the price table. A cost the agent reported itself (`cost_usd`) is used as is.
+ * `cacheWrite` is for the main conversation: Claude Code writes the cache of a
+ * subagent or a compaction for five minutes by default, on every plan. A
+ * compaction is the one exact record without a context size.
  */
 export function requestCost(usage: Usage, cacheWrite: CacheWrite = "5m"): number | undefined {
   if (usage.cost_usd !== undefined) return usage.cost_usd;
   const c = counts(usage);
   const price = priceFor(usage.model, c.input + c.cacheRead + c.cacheWrite);
   if (price === undefined) return undefined;
-  const write = cacheWrite === "1h" ? price.cacheWrite1h : price.cacheWrite5m;
+  const mainConversation = usage.subagent !== true && usage.context_tokens !== undefined;
+  const write = cacheWrite === "1h" && mainConversation ? price.cacheWrite1h : price.cacheWrite5m;
   return (c.input * price.input + c.cacheRead * price.cacheRead + c.cacheWrite * write + c.output * price.output) / 1_000_000;
 }
 
@@ -171,7 +175,7 @@ export interface ModelShare {
 }
 
 export interface TaskOptions {
-  /** The cache lifetime the agent's writes used: 1h on a Claude plan in Claude Code, 5m with an API key. */
+  /** The cache lifetime of the main conversation's writes: 1h on a Claude plan in Claude Code, 5m with an API key. */
   cacheWrite?: CacheWrite;
 }
 
@@ -314,7 +318,7 @@ export function taskLine(t: TaskSummary): string {
 
 /** What the costs mean, said once wherever they are shown. */
 export function costNote(cacheWrite: CacheWrite): string {
-  return `Costs are at Anthropic API prices (checked ${PRICES_CHECKED}) with ${cacheWrite === "1h" ? "1-hour" : "5-minute"} cache writes. On a Claude plan you pay the plan, not these.`;
+  return `Costs are at Anthropic API prices (checked ${PRICES_CHECKED}) with ${cacheWrite === "1h" ? "1-hour cache writes (5-minute for subagents and compactions)" : "5-minute cache writes"}. On a Claude plan you pay the plan, not these.`;
 }
 
 /** The task meter as text, oldest first, at most `limit` tasks (the newest). Times are UTC. */

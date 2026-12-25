@@ -83,7 +83,7 @@ export interface Activity {
   checks: number;
   costUsd: number;
   asked: number;
-  /** Stuck notices, where there is no dialog to ask in. */
+  /** Stuck notices, where twosystems does not ask. */
   noticed: number;
   shown: number;
 }

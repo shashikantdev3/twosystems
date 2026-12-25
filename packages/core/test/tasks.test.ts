@@ -88,6 +88,15 @@ test("1-hour cache writes are priced at twice the input price", () => {
   assert.ok(Math.abs((second?.costUsd ?? 0) - 0.565318) < 1e-6);
 });
 
+test("subagents and compactions are priced with 5-minute cache writes, whatever the main conversation uses", () => {
+  // 100,000 tokens written on Claude Opus 5.6: $5 per million for five minutes, $8 for an hour.
+  const wrote = { source: "exact" as const, model: "claude-opus-5-6", cache_write_tokens: 100_000 };
+  const main = { ...wrote, context_tokens: 100_000 };
+  const cents = (usage: Parameters<typeof requestCost>[0], cacheWrite: "5m" | "1h") => Math.round((requestCost(usage, cacheWrite) ?? 0) * 100);
+  assert.deepEqual([cents(main, "1h"), cents({ ...main, subagent: true }, "1h"), cents(wrote, "1h")], [80, 50, 50]);
+  assert.deepEqual([cents(main, "5m"), cents({ ...main, subagent: true }, "5m"), cents(wrote, "5m")], [50, 50, 50]);
+});
+
 test("a record's task_id wins over its time", () => {
   const t1 = task("s", 0);
   const t2 = task("s", 100, "new_task");

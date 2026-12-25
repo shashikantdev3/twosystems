@@ -65,8 +65,8 @@
     },
     "stuck_notice": {
       "type": "boolean",
-      "title": "Stuck notice where nothing asks",
-      "description": "In auto, don't-ask and bypass modes Claude Code shows no dialog to ask in. There, show a status line entry and one short message when the agent seems stuck. It never stops or delays a step.",
+      "title": "Stuck notice instead of a question",
+      "description": "In auto, don't-ask and bypass modes twosystems does not ask before a step. There, show a status line entry and one short message when the agent seems stuck. It never stops or delays a step.",
       "default": true
     },
     "receipt_line": {

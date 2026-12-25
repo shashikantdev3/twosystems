@@ -13,5 +13,5 @@ Short records of decisions with lasting consequences: what was decided, why, and
 | [0007](0007-calibration-from-replayed-sessions.md) | Calibration from replayed sessions, split between the core and the Python package | Accepted |
 | [0008](0008-task-meter-and-billed-cost-benchmark.md) | A task meter, and a benchmark that measures the bill | Accepted |
 | [0009](0009-rules-speak-only-on-a-new-task.md) | With rules only, speak about a fresh start only on a new task | Accepted |
-| [0010](0010-stuck-notice-where-nothing-asks.md) | Where the agent cannot ask, show a stuck notice and touch nothing | Accepted |
+| [0010](0010-stuck-notice-where-nothing-asks.md) | Where twosystems does not ask, show a stuck notice and touch nothing | Accepted |
 | [0011](0011-verified-saving-in-dollars.md) | The verified saving is in dollars, after our own cost, with an interval from the draw | Accepted |

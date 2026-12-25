@@ -54,7 +54,7 @@ const asks = (r: HookResult) =>
 
 test("after the user lets a step run, old failures do not trigger the question again", async () => {
   const { send, events } = await harness();
-  const s = { session_id: "a", cwd: "/w" };
+  const s = { session_id: "a", cwd: "/w", permission_mode: "default" };
   await send({ ...s, hook_event_name: "UserPromptSubmit", prompt: "fix the failing test" });
   for (let i = 0; i < 3; i += 1) {
     await send({ ...s, hook_event_name: "PreToolUse", tool_name: "Bash", tool_use_id: `f${i}`, tool_input: { command: "npm test" } });
@@ -157,7 +157,7 @@ test("a stop after a long turn records the size the transcript reports", async (
 
 test("two stuck checks started at once make only one model call", async () => {
   const { send, engine } = await harness();
-  const s = { session_id: "par", cwd: "/w" };
+  const s = { session_id: "par", cwd: "/w", permission_mode: "default" };
   await send({ ...s, hook_event_name: "UserPromptSubmit", prompt: "fix the failing test" });
   for (let i = 0; i < 3; i += 1) {
     await send({ ...s, hook_event_name: "PostToolUseFailure", tool_name: "Bash", tool_use_id: `f${i}`, tool_input: { command: "npm test" }, error: "AssertionError: 500" });
@@ -180,8 +180,8 @@ async function loop(send: (payload: Record<string, unknown>) => Promise<HookResu
 
 const reasons = (events: readonly TwoSystemsEvent[]) => events.flatMap((e) => (e.type === "decision" ? [e.decision.reason] : []));
 
-for (const [agent, mode] of [["claude-code", "dontAsk"], ["claude-code", "bypassPermissions"], ["claude-code", "auto"], ["codex", "default"]] as const) {
-  test(`${agent} in ${mode} mode gets a notice, never an ask, once for the same failures`, async () => {
+for (const [agent, mode] of [["claude-code", "dontAsk"], ["claude-code", "bypassPermissions"], ["claude-code", "auto"], ["claude-code", undefined], ["codex", "default"]] as const) {
+  test(`${agent} in ${mode ?? "an unknown"} mode gets a notice, never an ask, once for the same failures`, async () => {
     const { send, events, engine, config } = await harness(agent);
     const s = { session_id: "quiet", cwd: "/w", permission_mode: mode };
     await send({ ...s, hook_event_name: "UserPromptSubmit", prompt: "fix the failing test" });

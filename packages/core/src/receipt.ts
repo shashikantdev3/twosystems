@@ -190,8 +190,16 @@ export function buildReceipt(events: readonly TwoSystemsEvent[], options: TaskOp
   const usageBySession = groupBy(usage, (u) => `${u.agent}\n${u.session}`);
   const usageByAgent = groupBy(usage, (u) => u.agent);
   // The verified figure counts measured usage only, never estimates, and counts
-  // subagents, or handing work to one would look like a saving.
-  const exactByAgent = groupBy(withModels(allUsage.filter((u) => u.usage.source === "exact")), (u) => u.agent);
+  // subagents, or handing work to one would look like a saving. It needs every
+  // request, so only records that name their task count: the Claude Code plugin
+  // writes those, while the hook command sees just the last request of a turn.
+  const complete = withModels(allUsage.filter((u) => u.usage.source === "exact")).filter((u) => u.task_id !== undefined);
+  const completeByAgent = groupBy(complete, (u) => u.agent);
+  const completeSince = new Map<string, number>();
+  for (const u of complete) {
+    const k = `${u.agent}\n${u.session}`;
+    if (!completeSince.has(k)) completeSince.set(k, ms(u.ts));
+  }
   const windowMs = RECEIPT_RULES.windowMinutes * 60_000;
   const within = (series: readonly UsageEvent[], from: number) =>
     series.slice(firstAfter(series, from), firstAfter(series, from + windowMs));
@@ -263,8 +271,9 @@ export function buildReceipt(events: readonly TwoSystemsEvent[], options: TaskOp
   };
 
   // Verified: compare what the agent cost in the hour after a suggestion chosen to be
-  // shown with the hour after a held-back one, for agents that report measured usage.
-  const measured = (d: DecisionEvent) => exactByAgent.has(d.agent);
+  // shown with the hour after a held-back one, in sessions with complete usage. Only
+  // what was recorded before the moment decides that, so the draw cannot affect it.
+  const measured = (d: DecisionEvent) => (completeSince.get(`${d.agent}\n${d.session}`) ?? Infinity) <= ms(d.ts);
   const shownMeasured = assigned.filter(measured);
   const heldMeasured = heldOut.filter(measured);
   if (shownMeasured.length < RECEIPT_RULES.minPerGroup || heldMeasured.length < RECEIPT_RULES.minPerGroup) {
@@ -273,13 +282,13 @@ export function buildReceipt(events: readonly TwoSystemsEvent[], options: TaskOp
       verified: { status: "not_enough_data", shown: shownMeasured.length, heldOut: heldMeasured.length, needed: RECEIPT_RULES.minPerGroup },
     };
   }
-  const following = (d: DecisionEvent) => within(exactByAgent.get(d.agent) ?? [], ms(d.ts));
+  const following = (d: DecisionEvent) => within(completeByAgent.get(d.agent) ?? [], ms(d.ts));
   const cost = (u: UsageEvent) => requestCost(u.usage, options.cacheWrite);
   const noPrice = [...shownMeasured, ...heldMeasured].flatMap(following).filter((u) => cost(u) === undefined);
   const unpriced = [...new Set(noPrice.map((u) => u.usage.model ?? "a request that names no model"))].sort();
   const unit: "usd" | "tokens" = unpriced.length === 0 ? "usd" : "tokens";
   const outcome = (d: DecisionEvent) => sumOf(following(d).map((u) => (unit === "usd" ? (cost(u) ?? 0) : requestTokens(u.usage))));
-  // Every check of these agents costs us, whatever came of it, so the whole of it
+  // Every check in these sessions costs us, whatever came of it, so the whole of it
   // is spread over the suggestions that could have saved something.
   const ownCost = sumOf(decisions.filter(measured).map((d) => d.decision.cost_usd ?? 0)) / shownMeasured.length;
   const saving = holdoutSaving(heldMeasured.map(outcome), shownMeasured.map(outcome));

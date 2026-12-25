@@ -46,7 +46,7 @@ test("hook always answers with JSON and exit code 0, even on bad input", async (
 test("hook records a decision when the agent is stuck, and asks before the next step", async () => {
   const home = await mkdtemp(join(tmpdir(), "twosystems-cli-"));
   const send = (payload: Record<string, unknown>) =>
-    run(["hook", "--agent", "claude-code"], JSON.stringify({ session_id: "cli-s1", ...payload }), { TWOSYSTEMS_HOME: home, TWOSYSTEMS_HOLDOUT: "0" });
+    run(["hook", "--agent", "claude-code"], JSON.stringify({ session_id: "cli-s1", permission_mode: "default", ...payload }), { TWOSYSTEMS_HOME: home, TWOSYSTEMS_HOLDOUT: "0" });
   await send({ hook_event_name: "UserPromptSubmit", prompt: "make the test pass" });
   for (let i = 0; i < 3; i += 1) {
     await send({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_use_id: `t${i}`, tool_input: { command: "npm test" } });

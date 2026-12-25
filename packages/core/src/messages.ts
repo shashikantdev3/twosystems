@@ -27,7 +27,7 @@ export function stuckMessage(signals: readonly SignalName[]): string {
   return `twosystems: the agent may be stuck (${describe(signals)}). Allow this step to keep going, or deny it and give the agent a hint.`;
 }
 
-/** Message for a stuck notice, shown where the agent has no dialog to ask in. Nothing waits for an answer. */
+/** Message for a stuck notice, shown where twosystems does not ask. Nothing waits for an answer. */
 export function stuckNotice(signals: readonly SignalName[], subagent = false): string {
   return `twosystems: ${subagent ? "a subagent" : "the agent"} may be stuck (${describe(signals)}). Nothing was stopped: stop it and give a hint, or ignore this.`;
 }

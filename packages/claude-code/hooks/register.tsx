@@ -4,7 +4,7 @@
 // - Stuck: before a tool call, rule signals are checked; when they fire (and
 //   at most once every five calls per loop), a decision model or the rules
 //   alone judge; when confident, Claude Code asks the user before the step. In
-//   a permission mode with no dialog, a notice on the status line and one toast
+//   auto, don't-ask and bypass modes a notice on the status line and one toast
 //   say so instead, and the step is not touched (decision 0010).
 // - Fresh start: when a new prompt looks like a different task, or a decision
 //   model finds a large conversation ready for a fresh start, a band above the
@@ -116,7 +116,7 @@ let fitted: LoadedLock | null = null;
  * The latest permission mode Claude Code reported for each loop. Where an
  * organization manages Claude Code, these reports do not reach a plugin the
  * person installed; with no mode known, the stuck check gives a notice rather
- * than guess, because an "ask" in a mode without a dialog could block a step.
+ * than guess, because an "ask" in the wrong mode could block a step.
  */
 const modeByLoop = new Map<string, string>();
 
@@ -314,7 +314,7 @@ async function decide($: Host, name: DecisionName, observations: readonly Observ
 }
 
 /**
- * The stuck check in a permission mode where Claude Code shows no dialog. It
+ * The stuck check in a permission mode where twosystems does not ask. It
  * runs beside the step, which has already been let through as Claude Code
  * decided, and at most puts a notice up: a status line entry and one toast.
  */
@@ -332,10 +332,11 @@ async function noticeCheck($: Host, agentId: string | undefined, evidence: reado
     // Shown or held back on purpose, these failures had their one coin flip.
     if (act && !watch.over) tracker.loop(agentId).noticed.push(watch.key);
     if (evaluation.show === "pause") shown = tracker.showNotice(watch, stuckStatus(evaluation.signals, subagent));
-    if (shown) $.ui.toast(stuckNotice(evaluation.signals, subagent), { timeoutMs: 10_000 });
     markNotice(evaluation.event.decision, shown);
+    // Recorded before the toast, so a toast that fails cannot lose the record.
     // A check that stayed silent, in a mode chosen to be left alone, is not worth a line under the answer.
     await record($, evaluation, true, act);
+    if (shown) $.ui.toast(stuckNotice(evaluation.signals, subagent), { timeoutMs: 10_000 });
   } finally {
     if (!shown) tracker.endWatches(watch.agent, (w) => w === watch);
     tracker.finishStuckCheck(agentId, decided, at);
@@ -614,7 +615,7 @@ export const register: Register = (on, received) => {
     return next(e);
   });
 
-  // The permission mode each loop runs in, so an "ask" is only put where Claude Code shows its dialog.
+  // The permission mode each loop runs in, so an "ask" is only put in the modes chosen for it.
   on("classic.UserPromptSubmit", async ($, e, next) => {
     noteMode(e);
     return next(e);
@@ -691,7 +692,7 @@ export const register: Register = (on, received) => {
   }).catch(($, e, next) => next(e));
 
   // The stuck check: when the agent seems stuck, Claude Code asks the user before
-  // this step, or a notice says so where Claude Code would not ask.
+  // this step, or a notice says so in the modes where twosystems does not ask.
   on("tool.check", async ($, e, next) => {
     const verdict = await next(e);
     if (e.tool_use_id === undefined || verdict.decision === "deny" || QUESTION_TOOLS.has(e.tool)) return verdict;

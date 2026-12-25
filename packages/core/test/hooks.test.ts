@@ -182,13 +182,16 @@ test("a transcript path that is not a plain file is ignored without blocking", a
 });
 
 test("an ask is used only where it reaches the user as a question", () => {
-  const input = (mode?: string) => {
-    const parsed = parseHookPayload({ session_id: "s", hook_event_name: "PreToolUse", ...(mode ? { permission_mode: mode } : {}) }, undefined, NOW);
+  const input = (mode?: unknown) => {
+    const parsed = parseHookPayload({ session_id: "s", hook_event_name: "PreToolUse", ...(mode === undefined ? {} : { permission_mode: mode }) }, undefined, NOW);
     assert.ok(parsed);
     return parsed;
   };
-  for (const mode of ["default", "acceptEdits", "plan", undefined]) assert.equal(canAsk("claude-code", input(mode)), true);
-  for (const mode of ["auto", "dontAsk", "bypassPermissions", "a-new-mode"]) assert.equal(canAsk("claude-code", input(mode)), false);
+  for (const mode of ["default", "acceptEdits", "plan"]) assert.equal(canAsk("claude-code", input(mode)), true, mode);
+  // Decision 0010: with the mode not known, a notice.
+  for (const mode of ["auto", "dontAsk", "bypassPermissions", "a-new-mode", undefined, null, "", { mode: "default" }]) {
+    assert.equal(canAsk("claude-code", input(mode)), false, JSON.stringify(mode));
+  }
   assert.equal(canAsk("codex", input("default")), false);
   assert.equal(canAsk("copilot", input()), true);
 });
