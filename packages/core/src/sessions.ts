@@ -84,13 +84,14 @@ function freshNotes(agent: string, session: string): SessionNotes {
   return { v: 1, agent, session, observations: [], toolCalls: 0, estimatedTokens: 0 };
 }
 
-async function readNotes(path: string, agent: string, session: string): Promise<SessionNotes> {
+/** The notes in a file: null when it holds none, because it is damaged or from another version. */
+function parseNotes(text: string, agent: string, session: string): SessionNotes | null {
   try {
-    const parsed = JSON.parse(await readFile(path, "utf8")) as Partial<SessionNotes>;
-    if (parsed.v !== 1 || parsed.session !== session || !Array.isArray(parsed.observations)) return freshNotes(agent, session);
+    const parsed = JSON.parse(text) as Partial<SessionNotes> | null;
+    if (parsed?.v !== 1 || parsed.session !== session || !Array.isArray(parsed.observations)) return null;
     return { ...freshNotes(agent, session), ...parsed } as SessionNotes;
   } catch {
-    return freshNotes(agent, session);
+    return null;
   }
 }
 
@@ -104,23 +105,41 @@ function isBusy(error: unknown): boolean {
   return BUSY.has((error as NodeJS.ErrnoException).code ?? "");
 }
 
-async function writeAtomic(path: string, text: string): Promise<void> {
-  const temp = `${path}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
-  await writeFile(temp, text, { encoding: "utf8", mode: 0o600 });
+/** Do something with a file, trying again for about a second while another process has it open. */
+async function whileBusy<T>(work: () => Promise<T>): Promise<T> {
   for (let attempt = 0; ; attempt += 1) {
     try {
-      await rename(temp, path);
-      return;
+      return await work();
     } catch (error) {
-      if (!isBusy(error) || attempt >= 20) {
-        await rm(temp, { force: true }).catch(() => undefined);
-        throw error;
-      }
+      if (!isBusy(error) || attempt >= 20) throw error;
       await sleep(5 + attempt * 5);
     }
   }
 }
 
+/**
+ * The text of a file, or null when there is no such file. A file that stays
+ * unreadable is an error: taking it for "nothing there yet" would save over it.
+ */
+async function readText(path: string): Promise<string | null> {
+  try {
+    return await whileBusy(() => readFile(path, "utf8"));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
+  }
+}
+
+async function writeAtomic(path: string, text: string): Promise<void> {
+  const temp = `${path}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
+  await writeFile(temp, text, { encoding: "utf8", mode: 0o600 });
+  try {
+    await whileBusy(() => rename(temp, path));
+  } catch (error) {
+    await rm(temp, { force: true }).catch(() => undefined);
+    throw error;
+  }
+}
 
 /**
  * Hold a lock while fn runs. The lock is a folder, which the file system
@@ -160,14 +179,21 @@ async function withLock<T>(path: string, fn: () => Promise<T>): Promise<T> {
   }
 }
 
-/** Read the notes for a session without changing them. */
+/** Read the notes for a session without changing them. Throws when the file is there but cannot be read. */
 export async function loadNotes(dir: string, agent: string, session: string): Promise<SessionNotes> {
-  return readNotes(notesFile(dir, agent, session), agent, session);
+  const text = await readText(notesFile(dir, agent, session));
+  return (text === null ? null : parseNotes(text, agent, session)) ?? freshNotes(agent, session);
 }
 
 /**
  * Change the notes for a session under the lock: read the latest version, let
  * change() update it, and save it, keeping only the most recent observations.
+ * Throws, and changes nothing, when the file is there but cannot be read: the
+ * hook then ends quietly, and one lost change is better than losing them all.
+ *
+ * Damaged notes cannot be repaired, and keeping them would switch the checks off
+ * for the rest of the session. So it starts over, and the damaged file is kept
+ * aside for a look: one copy per session, pruned after a week like the notes.
  */
 export async function updateNotes<T>(
   dir: string,
@@ -178,7 +204,10 @@ export async function updateNotes<T>(
   await mkdir(dir, { recursive: true, mode: 0o700 });
   const path = notesFile(dir, agent, session);
   return withLock(path, async () => {
-    const notes = await readNotes(path, agent, session);
+    const text = await readText(path);
+    const saved = text === null ? null : parseNotes(text, agent, session);
+    if (text !== null && saved === null) await whileBusy(() => rename(path, `${path}.broken`));
+    const notes = saved ?? freshNotes(agent, session);
     const result = change(notes);
     notes.observations = notes.observations.slice(-SESSION_LIMITS.observations);
     await writeAtomic(path, JSON.stringify(notes));
@@ -203,7 +232,12 @@ export async function savePendingClear(dir: string, cwd: string, pending: Pendin
   await writeAtomic(pendingFile(dir, pending.agent, cwd), JSON.stringify(pending));
 }
 
-/** Take the pending clear suggestion for this agent and folder if it is recent enough, and forget it. */
+/**
+ * Take the pending clear suggestion for this agent and folder if it is recent
+ * enough, and forget it. A file that stays unreadable is left for the next try.
+ * One that was read but cannot be removed still counts: the receipt takes only
+ * the first answer to a suggestion.
+ */
 export async function takePendingClear(
   dir: string,
   agent: string,
@@ -213,8 +247,10 @@ export async function takePendingClear(
 ): Promise<PendingFreshStart | null> {
   const path = pendingFile(dir, agent, cwd);
   try {
-    const pending = JSON.parse(await readFile(path, "utf8")) as PendingFreshStart;
-    await rm(path, { force: true });
+    const text = await readText(path);
+    if (text === null) return null;
+    const pending = JSON.parse(text) as PendingFreshStart;
+    await whileBusy(() => rm(path, { force: true })).catch(() => undefined);
     return now - pending.at <= maxAgeMs ? pending : null;
   } catch {
     return null;

@@ -64,7 +64,7 @@ Then label and fit them with the Python tools (`pip install --pre twosystems`): 
 
 - `moments.jsonl` (only if you run `twosystems moments`) holds redacted text from your saved sessions, because labelling needs to see what happened. It stays on your machine, readable by you only; `--score` sends each moment's short summary to your decision model, as a live check would.
 - The event log (`~/.twosystems/events.jsonl`, plus one file per session in `~/.twosystems/events.d/` from the Claude Code plugin) holds no prompts, code or file contents: only decisions, sizes, costs and a hash of what was judged. `twosystems receipt` reads both.
-- Short session notes (recent prompts, commands and errors, redacted and cut to 400 characters) are kept in `~/.twosystems/sessions/` so the checks can see the last few steps. They never leave your machine and are removed once unused for seven days (checked once a day while hooks run).
+- Short session notes (recent prompts, commands and errors, redacted and cut to 400 characters) are kept in `~/.twosystems/sessions/` so the checks can see the last few steps. They never leave your machine and are removed once unused for seven days (checked once a day while hooks run). When several hooks run at once, each waits at most three seconds for its turn at the notes and then goes ahead, so that it does not stall your agent; on a very slow machine a note can be lost that way.
 - With a remote engine, only the redacted summary of the moment is sent, to the provider you chose.
 
 ## Use it from code
